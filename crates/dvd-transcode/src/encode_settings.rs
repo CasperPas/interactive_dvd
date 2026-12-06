@@ -6,6 +6,7 @@
 //! DTS and MPEG audio are copied by default, LPCM becomes FLAC; either can
 //! be re-encoded to Opus or AAC instead.
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
@@ -181,6 +182,10 @@ pub struct AudioSettings {
     pub lpcm: AudioCodec,
     /// Bitrate of Opus/AAC re-encodes, kbit/s.
     pub bitrate_kbps: u32,
+    /// Per-track overrides of `compressed`/`lpcm`, keyed by track tag
+    /// (`vts1t/audio/0`, see [`crate::matroska_mux::track_tag`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub track_codecs: BTreeMap<String, AudioCodec>,
 }
 
 impl Default for AudioSettings {
@@ -189,6 +194,7 @@ impl Default for AudioSettings {
             compressed: AudioCodec::Copy,
             lpcm: AudioCodec::Flac,
             bitrate_kbps: 192,
+            track_codecs: BTreeMap::new(),
         }
     }
 }

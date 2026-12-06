@@ -37,6 +37,7 @@ pub fn run(args: &PackArgs) -> anyhow::Result<()> {
         video,
         audio,
         structure: args.structure()?,
+        exclude_tracks: args.exclude_tracks.iter().cloned().collect(),
         jobs: args.jobs.max(1),
     };
     let cancel = CancelToken::new();

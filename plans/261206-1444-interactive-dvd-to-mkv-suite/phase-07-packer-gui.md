@@ -1,6 +1,6 @@
 ---
 title: "Phase 7: Packer GUI"
-status: todo
+status: completed
 priority: P2
 effort: "1w"
 dependencies: [5]
@@ -19,12 +19,12 @@ uses. No conversion logic lives in the GUI.
 
 ## Requirements
 
-- [ ] Top bar: open `VIDEO_TS` folder or ISO (native dialog via `rfd`, drag-and-drop), disc summary badge (titles, menus, runtime, standard/resolution/frame rate), output path
-- [ ] ffmpeg status row: detected path and version, or an error with a path picker
-- [ ] Tabs: Summary/Presets, Video (codec, quality 18 to 32, preset, deinterlace, optional upscale), Audio and Subtitles (per-track include, copy or re-encode), Structure (tree of menus/titles/PGCs/angles, skip and first-play retarget)
-- [ ] Footer: four-stage progress (Parsing, Extracting overlays, Encoding, Packing) with ETA and live fps; cancel; resume of an interrupted job
-- [ ] Codec list limited to encoders the detected ffmpeg actually has
-- [ ] UI never blocks: parsing and packing run on worker threads, state arrives over channels
+- [x] Top bar: open `VIDEO_TS` folder or ISO (native dialog via `rfd`, drag-and-drop), disc summary badge (titles, menus, runtime, standard/resolution/frame rate), output path
+- [x] ffmpeg status row: detected path and version, or an error with a path picker
+- [x] Tabs: Summary/Presets, Video (codec, quality 18 to 32, preset, deinterlace, optional upscale), Audio and Subtitles (per-track include, copy or re-encode), Structure (tree of menus/titles/PGCs/angles, skip and first-play retarget)
+- [x] Footer: four-stage progress (Parsing, Extracting overlays, Encoding, Packing) with ETA and live fps; cancel; resume of an interrupted job
+- [x] Codec list limited to encoders the detected ffmpeg actually has
+- [x] UI never blocks: parsing and packing run on worker threads, state arrives over channels
 
 ## Architecture
 
@@ -60,12 +60,12 @@ tree comes from the same data as `inspect --json`.
 
 ## Todo
 
-- [ ] Shell, source bar, summary
-- [ ] ffmpeg status, presets
-- [ ] Video, Audio/Subtitle, Structure tabs
-- [ ] Worker, progress, cancel, resume
-- [ ] Settings persistence and error messages
-- [ ] GUI vs CLI output comparison
+- [x] Shell, source bar, summary
+- [x] ffmpeg status, presets
+- [x] Video, Audio/Subtitle, Structure tabs
+- [x] Worker, progress, cancel, resume
+- [x] Settings persistence and error messages
+- [x] GUI vs CLI output comparison
 
 ## Success Criteria
 
@@ -81,3 +81,15 @@ tree comes from the same data as `inspect --json`.
 ## Next Steps
 
 Packaging of the GUI binary is handled together with the player in phase 8.
+
+## Result (2026-12-07)
+
+- GUI pack of the corpus disc (fast HEVC hardware preset) from a script driving the window's own
+  actions: cancel at 25 % encoding ended the job 0.10 s later; Resume reused 12 of 13 segments;
+  the file passed every read-back check. A CLI `pack` with the same preset on the GUI's work folder
+  reused all 13 segments (same settings fingerprint) and produced byte-identical attachments
+  (manifest, overlays, IFOs, sector map) and the same track layout.
+- Closing the window mid-pack left no ffmpeg running; the next start offered the unfinished pack and
+  resumed it to a verified file. Settings persisted across restarts.
+- Not machine-checked (need a person): native dialogs, drag and drop, responsiveness feel; see
+  backlog.

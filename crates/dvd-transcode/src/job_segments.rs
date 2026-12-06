@@ -82,7 +82,11 @@ pub fn encode_all(
         .collect();
     let fingerprints: Vec<String> = filters
         .iter()
-        .map(|f| serde_json::json!({ "video": video, "audio": audio, "filter": f }).to_string())
+        .zip(segments.iter().map(|r| r.domain.as_str()))
+        .map(|(f, d)| {
+            serde_json::json!({ "video": video, "audio": audio.for_domain(d), "filter": f })
+                .to_string()
+        })
         .collect();
     let results: Mutex<Vec<Option<Result<EncodedSegment>>>> =
         Mutex::new(segments.iter().map(|_| None).collect());

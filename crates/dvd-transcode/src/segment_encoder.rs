@@ -82,6 +82,21 @@ pub fn load_finished(work: &Path, name: &str, settings: &str) -> Option<EncodedS
     (done.settings == settings && files_exist).then_some(done)
 }
 
+/// NAV PTM span of a segment's cells (source clock, seconds): the first
+/// cell's start to the last cell's end.
+pub fn nav_span(r: &SegmentRecord) -> (f64, f64) {
+    let start = r
+        .cells
+        .first()
+        .map_or(0.0, |c| f64::from(c.first_pts.unwrap_or(0)) / 90_000.0);
+    let end = r
+        .cells
+        .last()
+        .and_then(|c| c.last_pts)
+        .map_or(start, |p| f64::from(p) / 90_000.0);
+    (start, end)
+}
+
 /// Encodes and measures one segment.
 pub fn encode_segment(
     tools: &FfmpegTools,
@@ -99,10 +114,7 @@ pub fn encode_segment(
         .iter()
         .map(|(stream, id, label)| AudioOutput {
             stream_id: *id,
-            codec: match stream {
-                ElementaryStream::Lpcm(_) => plan.audio.lpcm,
-                _ => plan.audio.compressed,
-            },
+            codec: plan.audio.codec_for(&r.domain, *stream),
             bitrate_kbps: plan.audio.bitrate_kbps,
             file: format!("{ENC_DIR}/{}.{label}.mka", r.name),
         })
@@ -118,12 +130,7 @@ pub fn encode_segment(
         })
         .collect();
     let keyframes: Vec<f64> = cells.iter().map(|c| c.1).collect();
-    let nav_start = keyframes.first().copied().unwrap_or(0.0);
-    let nav_end = r
-        .cells
-        .last()
-        .and_then(|c| c.last_pts)
-        .map_or(nav_start, |p| f64::from(p) / 90_000.0);
+    let (nav_start, nav_end) = nav_span(r);
     let part = |f: &str| part_path(Path::new(f)).to_string_lossy().into_owned();
     let mut part_audio = audio.clone();
     part_audio.iter_mut().for_each(|a| a.file = part(&a.file));

@@ -37,6 +37,11 @@ pub enum PackEvent {
         /// The span was skipped because an earlier run finished it.
         resumed: bool,
     },
+    /// The segments the pack encodes (or reuses), with their source
+    /// duration in seconds, in disc order; sent once before encoding.
+    EncodePlan {
+        segments: Vec<(String, f64)>,
+    },
     /// A segment finished by an earlier run with the same settings.
     SegmentResumed {
         segment: String,

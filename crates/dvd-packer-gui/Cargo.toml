@@ -9,3 +9,22 @@ description = "InterDVD: dvd-packer-gui binary"
 
 [lints]
 workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+dvd-core = { workspace = true }
+dvd-parser = { workspace = true }
+dvd-transcode = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+eframe = { version = "0.38", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+] }
+rfd = "0.18"
+png = "0.18"
+etcetera = "0.11"

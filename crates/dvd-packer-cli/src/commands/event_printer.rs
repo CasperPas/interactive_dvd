@@ -60,6 +60,10 @@ fn print_events(rx: &Receiver<PackEvent>) {
                     eprintln!("[{domain}] {p:3}% ({sectors_done}/{sectors_total} sectors){note}");
                 }
             }
+            PackEvent::EncodePlan { segments } => {
+                let seconds: f64 = segments.iter().map(|s| s.1).sum();
+                println!("{} segment(s), {seconds:.1} s of source", segments.len());
+            }
             PackEvent::SegmentResumed { segment } => {
                 println!("{segment}: already encoded with these settings, reused")
             }

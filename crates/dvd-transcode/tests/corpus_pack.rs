@@ -91,6 +91,7 @@ fn corpus_pack_resumes_after_cancel_and_rebuilds() {
             skip_titles: titles.iter().map(|t| t.ttn).filter(|&n| n != 1).collect(),
             ..StructureOptions::default()
         },
+        exclude_tracks: Default::default(),
         jobs: 1,
     };
     let _ = std::fs::remove_dir_all(base.join("work").join("enc"));

@@ -8,6 +8,9 @@
 //! - Per segment encode with forced keyframes at cell starts, measurement
 //!   with ffprobe, the timeline of the joined video, audio tracks padded
 //!   with silence, VobSub tracks, chapters, and the single-call final mux.
+//! - Per-track options ([`track_options`]: tracks left out, per-track
+//!   audio codec), the disc's [`track_catalog`] and the early
+//!   [`check_structure`] for front ends.
 //! - [`PackJob`]: the whole pipeline with typed [`PackEvent`]s, resume and
 //!   [`CancelToken`]; [`rebuild_manifest`] derives `manifest.json` again
 //!   from the `ifo.zip` and `sector-map.json` attachments.
@@ -39,9 +42,12 @@ pub mod progress_parser;
 pub mod segment_encoder;
 mod segment_measure;
 pub mod silence_padding;
+pub mod structure_check;
 pub mod timeline_builder;
 pub mod timestamp_probe;
+pub mod track_catalog;
 pub mod track_labels;
+pub mod track_options;
 pub mod track_readback;
 pub mod verify_output;
 pub mod vobsub_pair;
@@ -54,3 +60,5 @@ pub use job::PackJob;
 pub use job_events::{CancelToken, EventSender, PackEvent, PackStage};
 pub use job_options::{PackOptions, PackSummary};
 pub use pack_record::{PackRecord, rebuild_manifest};
+pub use structure_check::{StructureCheck, check_structure};
+pub use track_catalog::{CatalogTrack, track_catalog};

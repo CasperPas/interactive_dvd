@@ -2,6 +2,7 @@
 //! pieces joined with silence padding, VobSub pairs joined with timeline
 //! timestamps. Returns them as mux tracks in disc order.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use dvd_parser::Disc;
@@ -14,7 +15,7 @@ use crate::ffmpeg_command::concat_args;
 use crate::ffmpeg_locator::FfmpegTools;
 use crate::ffmpeg_process::run_ffmpeg;
 use crate::job_events::{CancelToken, EventSender};
-use crate::matroska_mux::{MuxTrack, TrackKind};
+use crate::matroska_mux::{MuxTrack, TrackKind, track_tag};
 use crate::segment_encoder::EncodedSegment;
 use crate::silence_padding::{silence_format, write_silence};
 use crate::timeline_builder::Placement;
@@ -45,9 +46,11 @@ pub struct TrackInputs<'a> {
     pub records: &'a [&'a SegmentRecord],
     pub segments: &'a [EncodedSegment],
     pub placement: &'a Placement,
+    /// Tags of the tracks left out.
+    pub exclude: &'a BTreeSet<String>,
 }
 
-/// Builds every audio and subtitle track.
+/// Builds every audio and subtitle track that is not left out.
 pub fn build_tracks(
     i: &TrackInputs<'_>,
     events: &EventSender,
@@ -58,6 +61,12 @@ pub fn build_tracks(
     let main_domain = longest_title_domain(i.segments);
     let mut default_given = false;
     for plan in &audio_plans {
+        let n = stream_number(plan.stream);
+        if i.exclude
+            .contains(&track_tag(&plan.domain, TrackKind::Audio, n))
+        {
+            continue;
+        }
         let stem = format!("{MUX_DIR}/{}", plan.stem);
         if plan.silence_seconds > 0.0 {
             let format = silence_format(&plan.format)?;
@@ -91,7 +100,6 @@ pub fn build_tracks(
             cancel,
             &mut |_| {},
         )?;
-        let n = stream_number(plan.stream);
         let attrs = audio_attributes(i.disc, i.plans, &plan.domain, n);
         let default = !default_given && main_domain.as_deref() == Some(plan.domain.as_str());
         default_given |= default;
@@ -125,7 +133,9 @@ fn build_subtitles(
     let mut keys: Vec<(String, u8, Option<String>)> = Vec::new();
     for r in i.records {
         for s in &r.subpictures {
-            if !keys.iter().any(|k| k.0 == r.domain && k.1 == s.stream) {
+            let tag = track_tag(&r.domain, TrackKind::Subtitle, s.stream);
+            if !i.exclude.contains(&tag) && !keys.iter().any(|k| k.0 == r.domain && k.1 == s.stream)
+            {
                 keys.push((r.domain.clone(), s.stream, s.language.clone()));
             }
         }

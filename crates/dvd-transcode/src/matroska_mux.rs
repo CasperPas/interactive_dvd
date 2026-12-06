@@ -36,12 +36,18 @@ impl MuxTrack {
     /// Value of the per-track `DVD_TRACK` tag: `<domain>/audio/<n>` or
     /// `<domain>/subpicture/<n>`; identifies the track when reading back.
     pub fn tag(&self) -> String {
-        let kind = match self.kind {
-            TrackKind::Audio => "audio",
-            TrackKind::Subtitle => "subpicture",
-        };
-        format!("{}/{kind}/{}", self.domain, self.stream)
+        track_tag(&self.domain, self.kind, self.stream)
     }
+}
+
+/// `<domain>/audio/<n>` or `<domain>/subpicture/<n>`: the `DVD_TRACK` tag
+/// of a track, also the key of the per-track pack options.
+pub fn track_tag(domain: &str, kind: TrackKind, stream: u8) -> String {
+    let kind = match kind {
+        TrackKind::Audio => "audio",
+        TrackKind::Subtitle => "subpicture",
+    };
+    format!("{domain}/{kind}/{stream}")
 }
 
 /// One attachment.

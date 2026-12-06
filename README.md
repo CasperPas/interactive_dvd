@@ -14,8 +14,8 @@ Design and architecture: [docs/system-architecture.md](docs/system-architecture.
 
 ## Status
 
-Early development. `dvd-packer-cli pack` converts a disc into one interactive `.mkv`; the player and
-the packer GUI are not written yet.
+Early development. `dvd-packer-cli pack` and the `dvd-packer-gui` window convert a disc into one
+interactive `.mkv`; the player is not written yet.
 Windows and macOS are the verified platforms. Linux builds are produced but not verified.
 
 ## Non-goals
@@ -116,6 +116,8 @@ cargo run --release -p dvd-packer-cli -- pack --list-presets
 | `--quality`, `--speed` | CRF / constant quality; encoder speed preset |
 | `--ten-bit`, `--deinterlace`, `--upscale` | `true`/`false`; `off`/`yadif`/`bwdif`; `true`/`false` |
 | `--audio`, `--lpcm`, `--audio-bitrate` | AC3/DTS/MPEG: `copy`/`opus`/`aac`; LPCM: `flac`/`opus`/`aac`; kbit/s |
+| `--exclude-track TAG` | leave a track out, e.g. `vts1t/audio/1`, `vts1t/subpicture/0` (repeatable) |
+| `--track-audio TAG=CODEC` | per-track audio codec, e.g. `vts1t/audio/0=opus` (repeatable) |
 | `--jobs` | segments encoded at the same time |
 | `--skip-title N`, `--skip-pgc KEY` | leave out titles or PGCs (repeatable) |
 | `--first-play` | new first-play target: `title:N`, `menu:vmgm:<menu>`, `menu:vts<N>:<menu>`, `vmgm-pgc:N` |
@@ -129,6 +131,47 @@ manifest rebuild (work in `IDVD_PACK_SCRATCH`, default the system temp folder):
 
 ```sh
 IDVD_CORPUS=/path/to/discs cargo test --release -p dvd-transcode --test corpus_pack
+```
+
+## Pack a disc with the GUI
+
+`dvd-packer-gui` is a single window over the same pack job as `dvd-packer-cli pack`; it holds no
+conversion logic of its own, so a pack made in the window equals the CLI pack with the same options.
+
+```sh
+cargo run --release -p dvd-packer-gui
+```
+
+- **Top bar:** open a `VIDEO_TS` folder or ISO image (buttons, or drop it on the window). The badge
+  shows titles, menu PGCs, runtime, standard, resolution, frame rate and aspect. The output `.mkv`
+  defaults to the disc name in the last output folder (your home folder at first); its work folder
+  is `<name>.work` beside it.
+- **ffmpeg row:** the detected ffmpeg, its version and the video encoders that work (hardware
+  encoders must pass a test encode), or the problem and a picker for the binary.
+- **Summary / Presets:** the presets usable with this ffmpeg and the settings that will be used.
+- **Video:** encoder (only the working ones), quality 18 to 32, speed preset, 10-bit,
+  deinterlacing, upscale to 1080 lines, parallel encodes.
+- **Audio and Subtitles:** what AC3/DTS/MPEG and LPCM audio become, then per track whether it is
+  included and whether it is copied or re-encoded (`--exclude-track`, `--track-audio` in the CLI).
+- **Structure:** the tree of titles (chapters, angles), first play, menus, PGCs and cells, with a
+  skip box per title and PGC and a new first-play target; the manifest check of these options is
+  shown before you start (the pack checks the finished manifest again).
+- **Footer:** Parsing, Extracting overlays, Encoding and Packing bars with the time left and the
+  encoder's frame rate; Cancel stops ffmpeg at once, Resume runs the same pack again and reuses
+  everything already finished. A pack that was still running when the window closed is offered
+  for resume at the next start.
+
+Settings (ffmpeg location, encoder settings, output folder, an unfinished pack) are saved in
+`%APPDATA%\InterDVD\packer-gui.json` on Windows and `~/.config/InterDVD/packer-gui.json` elsewhere;
+`IDVD_GUI_SETTINGS` points at another file.
+
+Development option: `--script <file>` runs window actions from a file (open, preset, output, tab,
+screenshot, start, cancel, resume, waits, quit; the command list is in
+`crates/dvd-packer-gui/src/automation_script.rs`) and logs what happened, for checks without a
+person at the screen:
+
+```sh
+IDVD_GUI_SETTINGS=/tmp/gui.json cargo run --release -p dvd-packer-gui -- --script check.txt
 ```
 
 ## Trace a disc

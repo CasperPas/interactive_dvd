@@ -93,6 +93,34 @@ impl FromStr for Preset {
     }
 }
 
+impl VideoCodec {
+    /// Speed presets the encoder accepts, fastest first.
+    pub fn speed_presets(self) -> &'static [&'static str] {
+        match self {
+            Self::SvtAv1 => &[
+                "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1", "0",
+            ],
+            Self::X265 => &[
+                "ultrafast",
+                "superfast",
+                "veryfast",
+                "faster",
+                "fast",
+                "medium",
+                "slow",
+                "slower",
+                "veryslow",
+                "placebo",
+            ],
+            Self::Av1Nvenc | Self::HevcNvenc => &["p1", "p2", "p3", "p4", "p5", "p6", "p7"],
+            Self::Av1Qsv | Self::HevcQsv => &[
+                "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow",
+            ],
+            Self::Av1Amf | Self::HevcAmf => &["speed", "balanced", "quality"],
+        }
+    }
+}
+
 /// Fails with a clear message when a chosen encoder is missing or unusable,
 /// naming the software fallback for hardware encoders.
 pub fn check_settings(
@@ -126,7 +154,11 @@ pub fn check_settings(
             "LPCM cannot be copied into Matroska; use flac, opus or aac".into(),
         ));
     }
-    for codec in [audio.compressed, audio.lpcm] {
+    let chosen = [audio.compressed, audio.lpcm];
+    for codec in chosen
+        .into_iter()
+        .chain(audio.track_codecs.values().copied())
+    {
         if let Some(encoder) = audio_encoder(codec)
             && !tools.encoders.contains(encoder)
         {

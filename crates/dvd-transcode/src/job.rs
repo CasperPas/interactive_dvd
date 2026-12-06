@@ -6,8 +6,6 @@
 //! redone, they are cheap). Progress goes out as [`PackEvent`]s; a
 //! [`CancelToken`] stops the job and any running ffmpeg.
 
-use std::path::Path;
-
 use dvd_core::manifest::{apply_structure, build_navigation};
 
 use crate::encode_presets::check_settings;
@@ -22,8 +20,12 @@ use crate::job_options::{PackOptions, PackSummary};
 use crate::job_segments::{encode_all, plan_geometry, select_segments};
 use crate::job_tracks::{MUX_DIR, TrackInputs, build_tracks};
 use crate::matroska_mux::mux_args;
+use crate::segment_encoder::nav_span;
+use crate::structure_check::check_navigation;
 use crate::timeline_builder::{Placement, measure_cells, video_concat_list};
 use crate::timestamp_probe::{keyframes, probe_packets};
+use crate::track_labels::source_title;
+use crate::track_options::check_track_options;
 use crate::verify_output::{VerifyInputs, verify_output};
 
 /// One pack of one disc.
@@ -63,6 +65,9 @@ impl PackJob {
         if !removed.is_empty() {
             events.info(format!("structure options remove {} PGC(s)", removed.len()));
         }
+        for problem in check_navigation(&nav) {
+            events.warning(format!("navigation check: {problem}"));
+        }
 
         cancel.check()?;
         events.send(PackEvent::Stage(PackStage::Extracting));
@@ -74,6 +79,16 @@ impl PackJob {
             chosen.len(),
             records.len()
         ));
+        check_track_options(&chosen, &o.audio, &o.exclude_tracks, events)?;
+        events.send(PackEvent::EncodePlan {
+            segments: chosen
+                .iter()
+                .map(|r| {
+                    let (start, end) = nav_span(r);
+                    (r.name.clone(), (end - start).max(0.0))
+                })
+                .collect(),
+        });
         let geometry = plan_geometry(&extraction.plans, &chosen, o.video.upscale);
 
         events.send(PackEvent::Stage(PackStage::Encoding));
@@ -113,6 +128,7 @@ impl PackJob {
                 records: &chosen,
                 segments: &segments,
                 placement: &placement,
+                exclude: &o.exclude_tracks,
             },
             events,
             cancel,
@@ -174,23 +190,4 @@ impl PackJob {
             checks,
         })
     }
-}
-
-/// `DVD_SOURCE_TITLE`: the disc's provider id, else the source's folder
-/// or file name.
-fn source_title(disc: &dvd_parser::Disc, source: &Path) -> String {
-    let provider = disc.vmg.header.provider_id.trim();
-    if !provider.is_empty() {
-        return provider.to_owned();
-    }
-    let path = if source
-        .file_name()
-        .is_some_and(|n| n.eq_ignore_ascii_case("VIDEO_TS"))
-    {
-        source.parent().unwrap_or(source)
-    } else {
-        source
-    };
-    path.file_stem()
-        .map_or_else(|| "DVD".to_owned(), |s| s.to_string_lossy().into_owned())
 }

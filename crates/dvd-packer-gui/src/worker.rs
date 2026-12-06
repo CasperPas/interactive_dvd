@@ -1,0 +1,126 @@
+//! Worker threads: disc parsing, the ffmpeg probe and the pack itself run
+//! off the UI thread and report over one channel; every message wakes
+//! the window with a repaint request.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
+
+use dvd_transcode::{
+    CancelToken, EventSender, PackEvent, PackJob, PackOptions, PackSummary, TranscodeError,
+};
+
+use crate::loaded_data::{LoadedDisc, ToolsInfo};
+
+/// A report from a worker.
+#[derive(Debug)]
+pub enum WorkerMessage {
+    DiscLoaded {
+        path: PathBuf,
+        result: Result<Box<LoadedDisc>, String>,
+    },
+    ToolsProbed(Result<Box<ToolsInfo>, String>),
+    Pack(PackEvent),
+    PackFinished(Result<PackSummary, TranscodeError>),
+}
+
+/// The running pack: its cancel token and thread.
+#[derive(Debug)]
+struct RunningPack {
+    cancel: CancelToken,
+    thread: JoinHandle<()>,
+}
+
+/// Owner of the worker threads and the channel they report on.
+#[derive(Debug)]
+pub struct Worker {
+    tx: Sender<WorkerMessage>,
+    rx: Receiver<WorkerMessage>,
+    wake: eframe::egui::Context,
+    pack: Option<RunningPack>,
+}
+
+impl Worker {
+    pub fn new(wake: eframe::egui::Context) -> Self {
+        let (tx, rx) = channel();
+        Self {
+            tx,
+            rx,
+            wake,
+            pack: None,
+        }
+    }
+
+    /// Runs `work` on a new thread and sends its message when done.
+    fn spawn(&self, work: impl FnOnce() -> WorkerMessage + Send + 'static) {
+        let (tx, wake) = (self.tx.clone(), self.wake.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(work());
+            wake.request_repaint();
+        });
+    }
+
+    pub fn load_disc(&self, path: PathBuf) {
+        self.spawn(move || WorkerMessage::DiscLoaded {
+            result: LoadedDisc::load(&path).map(Box::new),
+            path,
+        });
+    }
+
+    pub fn probe_tools(&self, ffmpeg: Option<PathBuf>) {
+        self.spawn(move || {
+            WorkerMessage::ToolsProbed(ToolsInfo::probe(ffmpeg.as_deref()).map(Box::new))
+        });
+    }
+
+    pub fn is_packing(&self) -> bool {
+        self.pack.as_ref().is_some_and(|p| !p.thread.is_finished())
+    }
+
+    /// Starts a pack; its events and result arrive as messages.
+    pub fn start_pack(&mut self, options: PackOptions) {
+        let cancel = CancelToken::new();
+        let (events_tx, events_rx) = channel::<PackEvent>();
+        let (tx, wake) = (self.tx.clone(), self.wake.clone());
+        let forward = std::thread::spawn(move || {
+            for event in events_rx {
+                if tx.send(WorkerMessage::Pack(event)).is_err() {
+                    break;
+                }
+                wake.request_repaint();
+            }
+        });
+        let (tx, wake, token) = (self.tx.clone(), self.wake.clone(), cancel.clone());
+        let thread = std::thread::spawn(move || {
+            let events = EventSender::new(events_tx);
+            let result = PackJob::new(options).run(&events, &token);
+            drop(events);
+            // Every event is forwarded before the result.
+            let _ = forward.join();
+            let _ = tx.send(WorkerMessage::PackFinished(result));
+            wake.request_repaint();
+        });
+        self.pack = Some(RunningPack { cancel, thread });
+    }
+
+    /// Asks the running pack to stop (ffmpeg is killed by the job).
+    pub fn cancel_pack(&self) {
+        if let Some(p) = &self.pack {
+            p.cancel.cancel();
+        }
+    }
+
+    /// Messages received so far.
+    pub fn poll(&self) -> Vec<WorkerMessage> {
+        self.rx.try_iter().collect()
+    }
+
+    /// Cancels a running pack and waits for it, so no ffmpeg outlives the
+    /// window.
+    pub fn shutdown(&mut self) {
+        if let Some(p) = self.pack.take() {
+            p.cancel.cancel();
+            let _ = p.thread.join();
+        }
+    }
+}

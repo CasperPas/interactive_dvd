@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use clap::Args;
 use dvd_core::manifest::{FirstPlayTarget, StructureOptions};
+use dvd_transcode::track_options::parse_track_codec;
 use dvd_transcode::{
     AudioCodec, AudioSettings, Deinterlace, FfmpegTools, Preset, VideoCodec, VideoSettings,
 };
@@ -57,6 +58,14 @@ pub struct PackArgs {
     /// Bitrate of Opus/AAC re-encodes, kbit/s.
     #[arg(long, default_value_t = 192)]
     pub audio_bitrate: u32,
+    /// Per-track audio codec, `TAG=CODEC` (e.g. `vts1t/audio/1=opus`;
+    /// repeatable; tags as `DVD_TRACK` in the output).
+    #[arg(long = "track-audio", value_name = "TAG=CODEC", value_parser = parse_track_codec)]
+    pub track_audio: Vec<(String, AudioCodec)>,
+    /// Leave a track out, e.g. `vts1t/audio/1` or `vts1t/subpicture/0`
+    /// (repeatable).
+    #[arg(long = "exclude-track", value_name = "TAG")]
+    pub exclude_tracks: Vec<String>,
     /// Segments encoded at the same time.
     #[arg(long, default_value_t = 1)]
     pub jobs: usize,
@@ -106,6 +115,7 @@ impl PackArgs {
             compressed: self.audio,
             lpcm: self.lpcm,
             bitrate_kbps: self.audio_bitrate,
+            track_codecs: self.track_audio.iter().cloned().collect(),
         };
         Ok((video, audio))
     }

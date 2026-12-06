@@ -1,5 +1,6 @@
 //! Inputs and result of a [`PackJob`](crate::PackJob).
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use dvd_core::manifest::StructureOptions;
@@ -21,6 +22,9 @@ pub struct PackOptions {
     pub video: VideoSettings,
     pub audio: AudioSettings,
     pub structure: StructureOptions,
+    /// Tags of audio/subtitle tracks left out (`vts1t/audio/1`,
+    /// `vts1t/subpicture/0`).
+    pub exclude_tracks: BTreeSet<String>,
     /// Segments encoded at the same time (at least 1).
     pub jobs: usize,
 }

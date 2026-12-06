@@ -1,6 +1,8 @@
 //! Names and attributes of muxed tracks: physical stream numbers, the
 //! IFO audio attributes of a stream, and human-readable track titles.
 
+use std::path::Path;
+
 use dvd_parser::Disc;
 use dvd_parser::model::{AudioAttributes, AudioCoding};
 use dvd_parser::vob::{DomainPlan, ElementaryStream};
@@ -85,4 +87,23 @@ pub fn domain_label(domain: &str) -> String {
     let rest = domain.trim_start_matches("vts");
     let (num, kind) = rest.split_at(rest.len().saturating_sub(1));
     format!("VTS {num} {}", if kind == "m" { "menus" } else { "titles" })
+}
+
+/// `DVD_SOURCE_TITLE`: the disc's provider id, else the source's folder
+/// or file name.
+pub fn source_title(disc: &dvd_parser::Disc, source: &Path) -> String {
+    let provider = disc.vmg.header.provider_id.trim();
+    if !provider.is_empty() {
+        return provider.to_owned();
+    }
+    let path = if source
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("VIDEO_TS"))
+    {
+        source.parent().unwrap_or(source)
+    } else {
+        source
+    };
+    path.file_stem()
+        .map_or_else(|| "DVD".to_owned(), |s| s.to_string_lossy().into_owned())
 }

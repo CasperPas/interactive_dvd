@@ -20,6 +20,12 @@ allow = [
     "Zlib",
     "Unicode-3.0",
     "Unicode-DFS-2016",
+    # Boost licence (permissive): clipboard-win and error-code, used by egui's clipboard.
+    "BSL-1.0",
+    # Font licences of the fonts egui embeds (epaint_default_fonts): permit
+    # bundling the fonts with any software; they cover the font files only.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
 ]
 confidence-threshold = 0.8
 exceptions = []
