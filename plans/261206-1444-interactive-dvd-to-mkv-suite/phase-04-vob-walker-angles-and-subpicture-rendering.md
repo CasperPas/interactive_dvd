@@ -47,7 +47,7 @@ crates/dvd-spu/src/
   palette.rs              PGC YCbCr palette -> RGBA
   render_button_set.rs    base PNG; per button select/action PNG (recolour by colour group)
   overlay_archive.rs      write overlays.zip (stored), stable names, dedup identical images
-  vobsub_writer.rs        .idx/.sub for title subpictures (only if phase 1 spike C chose it)
+  vobsub_writer.rs        .idx/.sub for title subpictures (required: spike C took the fallback, see `plans/reports/spike-results-261206.md`)
 ```
 
 Work directory produced by extraction (input of phase 5):
@@ -83,7 +83,7 @@ Rules
 5. `button_set_collector.rs`: handle HLI status (none / new / unchanged / commands-only change), convert PTM to cell-relative seconds.
 6. `subpicture_demux.rs`, `spu_unit.rs`, `rle_decode.rs`, `palette.rs`.
 7. `render_button_set.rs` and `overlay_archive.rs`; compare rendered menus by eye against a reference player screenshot for each corpus menu, then freeze as golden images.
-8. `vobsub_writer.rs` if required by spike C.
+8. `vobsub_writer.rs`: `.idx` with the PGC palette, timestamps and file positions, plus `.sub`, per title subpicture stream.
 9. `extract` command with progress output.
 
 ## Todo
@@ -93,7 +93,7 @@ Rules
 - [ ] Button set collection
 - [ ] SPU demux, decode, palette
 - [ ] Button set rendering and overlays.zip
-- [ ] VobSub writer (conditional)
+- [ ] VobSub writer
 - [ ] `extract` command, tests, golden images
 
 ## Success Criteria

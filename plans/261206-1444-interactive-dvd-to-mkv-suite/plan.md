@@ -1,7 +1,7 @@
 ---
 title: "InterDVD: Interactive DVD-to-MKV Suite"
 description: "Rust workspace: dvd-packer (DVD-Video to single interactive MKV) and dvd-player (libmpv player with DVD VM and menu overlays)"
-status: pending
+status: in-progress
 priority: P1
 effort: "~15w"
 tags: [rust, dvd, matroska, ffmpeg, libmpv, egui]
@@ -47,9 +47,9 @@ VM with oracle, extraction, mux, player core, then the two GUIs.
 
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | [Workspace Setup and Risk Spikes](./phase-01-start.md) | Pending |
-| 2 | [Source Reader and IFO Parser](./phase-02-source-reader-and-ifo-parser.md) | Pending |
-| 3 | [VM Decoder, Interpreter and Trace Oracle](./phase-03-vm-decoder-interpreter-and-trace-oracle.md) | Pending |
+| 1 | [Workspace Setup and Risk Spikes](./phase-01-start.md) | Completed |
+| 2 | [Source Reader and IFO Parser](./phase-02-source-reader-and-ifo-parser.md) | Completed |
+| 3 | [VM Decoder, Interpreter and Trace Oracle](./phase-03-vm-decoder-interpreter-and-trace-oracle.md) | In progress |
 | 4 | [VOB Walker, Angles and Subpicture Rendering](./phase-04-vob-walker-angles-and-subpicture-rendering.md) | Pending |
 | 5 | [Encode, Measure, Manifest and Mux](./phase-05-encode-measure-manifest-and-mux.md) | Pending |
 | 6 | [Player Core](./phase-06-player-core.md) | Pending |

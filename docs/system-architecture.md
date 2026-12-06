@@ -45,10 +45,13 @@ The same `.mkv` also plays as a plain, menu-first, disc-order video in VLC, mpv 
 | Own crates | n/a | Apache-2.0 |
 | ffmpeg (any build, including x265) | subprocess, user-installed | none (separate program) |
 | libmpv | dynamic link, LGPL build (`-Dgpl=false`) | LGPL obligations: ship or allow replacement of the shared library |
+| libmpv headers (`client.h`, `render.h`, `render_gl.h`) | own `bindgen` FFI in `dvd-player` | ISC; keep the notice |
 | libdvdnav and libdvdread | dev-only trace oracle, never shipped | none |
 | Rust crates | linked | must be permissive; enforced by `cargo deny` (`deny.toml`) |
 
-Common prebuilt Windows libmpv binaries are GPL builds. An LGPL build must be produced or sourced.
+Common prebuilt Windows libmpv binaries are GPL builds. The Windows LGPL build is the prebuilt
+`mpv-dev-lgpl-x86_64` archive from zhongfly/mpv-winbuild (built with `-Dgpl=false -Dcplayer=false`).
+The `libmpv2` binding crate is LGPL-2.1, so it is not used; `dvd-player` has its own thin FFI.
 
 ## 3. Workspace
 
@@ -114,26 +117,28 @@ Notes
 - Cell timing comes from measured PTS of encoded segments, not from summed IFO frame counts. IFO
   timing is approximate; telecine and deinterlacing change frame counts.
 
-### Open implementation risks
+### Implementation decisions from the risk spikes
 
-These are verified by throwaway spikes before the dependent code is written. Results go into this
-document when a decision changes the design.
+Settled by throwaway spikes on synthetic media (evidence: `plans/reports/spike-results-261206.md`).
 
-- **Exact cell stop:** polling `time-pos` overshoots. Prototype an mpv-enforced stop (`end`, A-B loop or
-  `keep-open` with per-file `end`) and check which is frame-exact and settable at runtime.
-  Fallback: append N duplicate frames to every segment (freeze padding), N taken from the worst measured overshoot.
-- **Final mux:** one ffmpeg call with many inputs and per-input time offsets may be unwieldy.
-  Fallback: a small pure-Rust Matroska muxer in `dvd-transcode`.
-- **VobSub palette:** the palette lives in the PGC, not the stream. It must reach the MKV CodecPrivate or
-  colours are wrong. Ffmpeg's `dvdsub` decoder palette options act on decode, not stream copy.
-  Fallback: the packer writes `.idx`/`.sub` itself from the SPU packets and PGC palette.
-- **Sparse tracks:** audio tracks exist only inside their own domain's time ranges. Confirm mpv and VLC
-  seek cleanly across the gaps. Fallback: pad every audio track with silence across the whole timeline.
-- **libmpv licensing:** find or build an LGPL libmpv for Windows. The render API offers only OpenGL and
-  software types. Check the licence of the Rust binding crate. Fallback: a thin `bindgen` FFI in `dvd-player`.
-- **Track id mapping:** resolve the Matroska track number to an mpv track id once at load. Fallback: map by per-type order.
-- **Synthetic media vs. real discs:** spikes run on ffmpeg-generated media. MPEG-2 quirks and real VobSub
-  behaviour are rechecked on the first real packed disc.
+- **Exact cell stop:** the player sets mpv's `end` property at runtime with `keep-open=yes`; mpv pauses
+  on the last frame before `end` (50/50 frame-exact). A-B loop jumps back instead of holding; polling
+  `time-pos` is racy. No freeze padding.
+- **Final mux:** one ffmpeg call (38 inputs tested) with per-input `-itsoffset`, chapters and global tags
+  from an ffmetadata input, and `-attach` with explicit `mimetype` and `filename`. A track built from several
+  segment pieces is concatenated (stream copy) first, then placed with one offset. ffmpeg runs with the
+  work dir as cwd and short relative paths (Windows command-line limit). Global tags are written without an
+  explicit TargetTypeValue, which means 50 by the Matroska default.
+- **VobSub palette:** a stream copy of `dvd_subtitle` writes no CodecPrivate, so players use a default
+  palette. The packer writes an `.idx` (PGC palette, timestamps, file positions) next to the `.sub`
+  (subpicture packets as a program stream) and ffmpeg muxes the pair; mpv and VLC use that palette.
+- **Sparse tracks:** gaps before a track's data are clean in mpv and VLC. When a selected track's data ends
+  before the file does, VLC's clock freezes until the next seek. Every audio track is therefore padded with
+  silence (same codec and layout) from the end of its data to the end of the timeline.
+- **libmpv licensing:** see section 2. The render API offers only OpenGL and software types.
+- **Track id mapping:** mpv's `track-list[].src-id` equals the Matroska TrackNumber; the player maps manifest
+  track numbers to mpv ids through it once at load.
+- **Synthetic media vs. real discs:** spikes A, C and D are rerun on the first real packed disc.
 
 ## 5. Container layout
 
@@ -250,10 +255,10 @@ Rules for the model
 
 **Points that need care**
 
-- **Exact cell stop:** see the open risks in section 4.
+- **Exact cell stop:** runtime `end` property with `keep-open=yes` (section 4 decisions).
 - **Non-adjacent cells:** a PGC whose cells are not contiguous on the timeline costs a seek between them. Accepted for v1.
 - **Angle switch:** seek to the same offset inside the other angle's timeline range.
-- **Track ids:** resolve once from `track-list` at load (section 4).
+- **Track ids:** resolve once from `track-list` at load by `src-id` (section 4).
 - **Scrubbing** is locked while a button set is active or while the PGC prohibits it (UOPs).
 - **Still menus:** hold the last frame; keep overlay and input live; menu audio loops by seeking.
 

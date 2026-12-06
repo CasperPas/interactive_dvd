@@ -24,6 +24,8 @@ tracks, chapters, tags and four attachments. Delivers `dvd-packer-cli pack`.
 - [ ] ffmpeg/ffprobe discovered on PATH or from `--ffmpeg <path>`; version and needed encoders checked up front with a clear error
 - [ ] Video: AV1 (SVT-AV1, hardware) or HEVC (x265, hardware); CRF/preset; deinterlace `yadif`/`bwdif`/off; keyframe at every cell start
 - [ ] Audio: AC3/DTS copy, LPCM to FLAC, optional Opus/AAC re-encode; cut only at segment boundaries
+- [ ] Audio tracks padded with silence (same codec, rate and layout) from the end of their data to the end of the timeline (spike D: VLC's clock freezes when a selected track's data ends; leading gaps are fine)
+- [ ] Title subpictures: `.sub` (subpicture stream copied with `-f vob`) plus a generated `.idx` carrying the PGC palette, muxed by ffmpeg (spike C: a direct stream copy has no CodecPrivate palette)
 - [ ] Native storage resolution and DAR by default; optional upscale preset; pad only when the disc mixes aspect ratios; button rects and overlays transformed to match
 - [ ] Timeline built from measured timestamps of the encoded output, never from IFO times
 - [ ] Output carries tag `DVD_INTERACTIVE_FORMAT=1.1`, chapters for every title, and `manifest.json`, `overlays.zip`, `ifo.zip`, `sector-map.json`
@@ -38,11 +40,13 @@ crates/dvd-transcode/src/
   encode_settings.rs       VideoSettings, AudioSettings, presets (Archival AV1 10-bit, Fast HEVC Hardware, Balanced Upscale)
   ffmpeg_command.rs        argument builders (no shell strings)
   segment_encoder.rs       one segment -> video file + one file per audio/subtitle stream
+  silence_padding.rs       trailing silence per audio track up to the timeline end
+  vobsub_pair.rs           title subpicture stream -> .sub + .idx (uses the phase 4 vobsub writer)
   progress_parser.rs       ffmpeg -progress pipe -> events
   timestamp_probe.rs       ffprobe packet timestamps -> exact cell start/end per segment
   timeline_builder.rs      concatenate segments in disc order -> absolute cell ranges
   chapters.rs              ffmetadata chapters from titles' PTT entries
-  matroska_mux.rs          final mux (ffmpeg, or the Rust muxer if spike B failed)
+  matroska_mux.rs          final mux: one ffmpeg call (spike B passed with 38 inputs)
   job.rs                   PackJob: plan -> extract -> encode -> measure -> manifest -> mux; work dir, resume state
 
 crates/dvd-core/src/manifest/
@@ -56,6 +60,13 @@ crates/dvd-packer-cli/src/commands/pack.rs
 Mux layout: video = concat of segment video files (stream copy); each (domain, physical
 stream) becomes one track whose pieces are placed at their segments' timeline offsets;
 menu-first disc order (VMGM, then per VTS: menus, titles).
+
+Mux details from spike B: ffmpeg maps one input to one track, so a track's pieces are
+concatenated (concat demuxer, stream copy) into one file and placed with a single `-itsoffset`.
+Attachments need explicit `-metadata:s:t:N mimetype=… filename=…` (otherwise the full input
+path becomes the name). Global tags come from the ffmetadata input and carry no explicit
+TargetTypeValue (Matroska default 50). Run ffmpeg with the work dir as cwd and short relative
+input names to stay under the Windows 32 767-character command-line limit.
 
 Track numbers written by the muxer are read back with ffprobe and stored in
 `manifest.tracks`, so the manifest never assumes numbering.
@@ -71,7 +82,8 @@ Track numbers written by the muxer are read back with ffprobe and stored in
 
 1. `ffmpeg_locator.rs`, `ffmpeg_command.rs`, `progress_parser.rs`.
 2. `segment_encoder.rs`: video with `-force_key_frames` at cell offsets from the segment JSON; verify keyframe placement with ffprobe.
-3. Audio and subtitle handling per the spike decisions; A/V sync check at segment joins on a corpus disc.
+3. Audio and subtitle handling per the spike decisions (trailing silence padding, `.idx`/`.sub` with PGC palette); A/V sync check at segment joins on a corpus disc.
+<!-- Updated: spike results 2026-12-06 - sparse-track fallback and VobSub idx/sub path taken -->
 4. `timestamp_probe.rs` and `timeline_builder.rs`; assert every cell start is a keyframe timestamp.
 5. Aspect/resolution handling, upscale preset, rect and overlay transform.
 6. `chapters.rs`, `matroska_mux.rs`, tags and attachments.
@@ -109,6 +121,7 @@ Track numbers written by the muxer are read back with ffprobe and stored in
 - **One-frame still cells dropped or merged by the encoder.** Signal: validation finds a zero-length cell. Response: freeze padding to a minimum cell duration.
 - **No multi-VTS disc with differing audio sets in the corpus (confirmed).** Per-domain track layout is exercised only by menu-vs-title differences until one is sourced; report it as unverified rather than passed.
 <!-- Updated: Validation Session 1 - corpus gap -->
+- **Silence padding inflates file size** (one padded track per (domain, stream)). Signal: padding above about 10% of the output size on a corpus disc. Response: pad at the lowest legal bitrate of the track's codec; check mid-track bitrate change plays in VLC and mpv first.
 - **Hardware encoder absent.** Response: preset list is filtered by `-encoders`; software fallback named in the error.
 
 ## Security Considerations

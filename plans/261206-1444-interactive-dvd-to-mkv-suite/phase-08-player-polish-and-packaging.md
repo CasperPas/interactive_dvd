@@ -62,7 +62,7 @@ docs/
 3. `osc_pill.rs`, `seek_bar.rs`, fade behaviour; then DVD control group wired to the phase 6 runtime events.
 4. `track_menus.rs`, `gestures.rs`, plain-file features.
 5. `backdrop_blur.rs`; measure frame time, provide a flat translucent fallback when the blur is too slow.
-6. Produce or pin the LGPL libmpv build per OS (from phase 1 spike E); verify the shipped library's build flags.
+6. Produce or pin the LGPL libmpv build per OS (from phase 1 spike E: Windows = `mpv-dev-lgpl-x86_64` from zhongfly/mpv-winbuild; macOS source still open); verify the shipped library's build flags.
 7. Packaging scripts per OS; run the Windows and macOS packages on a clean machine or VM.
 8. Third-party notices; `cargo deny` in the release pipeline.
 9. Final acceptance: all six plan success criteria on packaged builds; write user docs.
