@@ -1,9 +1,9 @@
 //! The player window (eframe app): mpv event pump, timers, scripted input
-//! and command dispatch. Drawing and input mapping are in `app_view.rs`.
+//! and the frame loop. Commands are in `app_commands.rs`, drawing in
+//! `app_view.rs`, window input in `app_input.rs`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
@@ -11,13 +11,19 @@ use dvd_mpv_sys::MpvLibrary;
 use eframe::egui::{self, Rect, ViewportCommand};
 
 use crate::cli_options::CliOptions;
-use crate::input::PlayerCommand;
-use crate::mpv::MpvPlayer;
-use crate::mpv::mpv_events::{drain, observe_properties};
+use crate::frame_stats::FrameStats;
+use crate::mpv::mpv_events::{PlayerEvent, drain, observe_properties};
+use crate::mpv::{AudioStart, MpvPlayer};
 use crate::overlay::overlay_textures::OverlayTextures;
-use crate::script::{Script, ScriptOutput, ScriptRunner};
+use crate::player_settings::SettingsStore;
+use crate::script::{InputInjector, Script, ScriptRunner};
 use crate::session::{Session, SessionOptions};
-use crate::{frame_capture, gl_context, plog};
+use crate::ui::backdrop_blur::{self, Backdrop};
+use crate::ui::control_targets::ControlTargets;
+use crate::ui::gestures::Gestures;
+use crate::ui::osc_fade::OscFade;
+use crate::ui::window_chrome::ChromeStyle;
+use crate::{gl_context, plog};
 
 /// Most mpv events handled per frame.
 const EVENTS_PER_FRAME: usize = 4096;
@@ -28,13 +34,26 @@ pub struct PlayerApp {
     pub(crate) session: Option<Session>,
     session_options: SessionOptions,
     pub(crate) textures: OverlayTextures,
-    script: Option<ScriptRunner>,
-    exit_after_script: bool,
+    pub(crate) script: Option<ScriptRunner>,
+    pub(crate) exit_after_script: bool,
+    /// The controls may show at all (H toggles; `--no-hud`).
     pub(crate) hud_visible: bool,
-    fullscreen: bool,
+    pub(crate) fullscreen: bool,
+    pub(crate) maximized: bool,
     display: (Option<i64>, Option<i64>),
-    /// Window area of the last frame, for scripted pointer input.
+    /// Window area of the last frame, for scripted input.
     pub(crate) last_area: Option<Rect>,
+    pub(crate) chrome: ChromeStyle,
+    pub(crate) fade: OscFade,
+    pub(crate) gestures: Gestures,
+    pub(crate) backdrop: Backdrop,
+    pub(crate) targets: ControlTargets,
+    pub(crate) injector: InputInjector,
+    pub(crate) settings: SettingsStore,
+    /// `--mute` mutes this run only; the remembered mute is kept.
+    pub(crate) mute_from_cli: bool,
+    pub(crate) frames: FrameStats,
+    pub(crate) gpu_times: Vec<Duration>,
 }
 
 impl std::fmt::Debug for PlayerApp {
@@ -53,8 +72,20 @@ impl PlayerApp {
         cli: CliOptions,
         scripts: Vec<Script>,
     ) -> anyhow::Result<Self> {
+        dvd_ui_theme::apply(&cc.egui_ctx);
+        let settings = SettingsStore::open();
+        let audio = AudioStart {
+            volume: settings.current.volume,
+            muted: cli.mute || settings.current.muted,
+        };
+        plog!(
+            "settings",
+            "volume {:.0}, muted {}",
+            audio.volume,
+            audio.muted
+        );
         let repaint = cc.egui_ctx.clone();
-        let mpv = MpvPlayer::new(lib, cli.mute, move || repaint.request_repaint())?;
+        let mpv = MpvPlayer::new(lib, audio, move || repaint.request_repaint())?;
         observe_properties(mpv.core())?;
         let resolver = cc
             .get_proc_address
@@ -81,8 +112,19 @@ impl PlayerApp {
             exit_after_script: cli.exit_after_script,
             hud_visible: !cli.no_hud,
             fullscreen: false,
+            maximized: false,
             display: (None, None),
             last_area: None,
+            chrome: ChromeStyle::for_platform(cli.native_frame),
+            fade: OscFade::new(Instant::now()),
+            gestures: Gestures::default(),
+            backdrop: Backdrop::new(cli.backdrop),
+            targets: ControlTargets::default(),
+            injector: InputInjector::default(),
+            settings,
+            mute_from_cli: cli.mute,
+            frames: FrameStats::default(),
+            gpu_times: Vec::new(),
         };
         if let Some(file) = &cli.file {
             app.open(&cc.egui_ctx, file);
@@ -93,76 +135,48 @@ impl PlayerApp {
     pub(crate) fn open(&mut self, ctx: &egui::Context, path: &Path) {
         let session = Session::open(path, &self.mpv, &self.session_options);
         self.textures.set_images(Arc::clone(&session.images));
-        let name = path
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        ctx.send_viewport_cmd(ViewportCommand::Title(format!("{name} - InterDVD Player")));
+        ctx.send_viewport_cmd(ViewportCommand::Title(format!(
+            "{} - InterDVD Player",
+            file_name(path)
+        )));
         self.session = Some(session);
     }
 
-    /// Runs a command from a key, the HUD or a script.
-    pub(crate) fn command(&mut self, ctx: &egui::Context, command: PlayerCommand) {
-        match command {
-            PlayerCommand::Open => {
-                let picked = rfd::FileDialog::new()
-                    .add_filter(
-                        "Video",
-                        &[
-                            "mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "mpg", "vob",
-                        ],
-                    )
-                    .add_filter("All files", &["*"])
-                    .pick_file();
-                if let Some(path) = picked {
-                    self.open(ctx, &path);
-                }
-            }
-            PlayerCommand::ToggleFullscreen => {
-                self.fullscreen = !self.fullscreen;
-                ctx.send_viewport_cmd(ViewportCommand::Fullscreen(self.fullscreen));
-            }
-            PlayerCommand::ToggleHud => self.hud_visible = !self.hud_visible,
-            PlayerCommand::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
-            other => {
-                if let Some(s) = &mut self.session {
-                    s.command(other, &self.mpv);
-                }
-            }
+    /// mpv's volume and mute, as last reported.
+    fn note_audio(&mut self, event: &PlayerEvent) {
+        match event {
+            PlayerEvent::Volume(v) => self.settings.update(Some(*v), None, false),
+            PlayerEvent::Muted(m) => self.settings.update(None, Some(*m), !self.mute_from_cli),
+            _ => {}
         }
     }
+}
 
-    fn apply_script_output(&mut self, ctx: &egui::Context, output: ScriptOutput) {
-        match output {
-            ScriptOutput::Command(c) => self.command(ctx, c),
-            ScriptOutput::Pointer { x, y, click } => self.scripted_pointer(x, y, click),
-            ScriptOutput::Capture(path, flag) => {
-                let repaint = ctx.clone();
-                ctx.request_screenshot(move |image| {
-                    match frame_capture::write_png(&path, &image) {
-                        Ok(()) => plog!("capture", "{}", path.display()),
-                        Err(e) => plog!("capture", "failed: {e}"),
-                    }
-                    flag.store(true, Ordering::Release);
-                    repaint.request_repaint();
-                });
-                ctx.request_repaint();
-            }
-            ScriptOutput::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
-        }
-    }
+pub(crate) fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
 impl eframe::App for PlayerApp {
     /// mpv events, timers and scripts; runs even while the window is hidden.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let events = drain(self.mpv.core(), &mut self.display, EVENTS_PER_FRAME);
         let now = Instant::now();
+        self.frames.frame_begin(now);
+        let events = drain(self.mpv.core(), &mut self.display, EVENTS_PER_FRAME);
         let mut next = None;
+        for event in &events {
+            self.note_audio(event);
+        }
         if let Some(session) = &mut self.session {
             for event in &events {
                 session.on_player_event(event, &self.mpv);
             }
             next = session.tick(now, &self.mpv);
+        }
+        self.settings.flush(now, false);
+        if self.settings.dirty() {
+            let soon = now + Duration::from_secs(1);
+            next = Some(next.map_or(soon, |n: Instant| n.min(soon)));
         }
         let mut outputs = Vec::new();
         if let (Some(script), Some(session)) = (&mut self.script, &mut self.session) {
@@ -178,16 +192,40 @@ impl eframe::App for PlayerApp {
         for output in outputs {
             self.apply_script_output(ctx, output);
         }
+        if self.injector.busy() || self.frames.measuring() {
+            ctx.request_repaint();
+        }
         if let Some(n) = next {
             ctx.request_repaint_after(n.saturating_duration_since(now));
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.draw(ui);
+    /// Scripted pointer, wheel and drop input enters here, as real input.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(area) = self.last_area {
+            self.injector.inject(raw, area, &self.targets);
+        }
     }
 
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+        let gpu = self.backdrop.collect();
+        if self.frames.measuring() {
+            self.gpu_times.extend(gpu);
+        }
+        let blurring = self.backdrop.blurring();
+        if let Some(report) = self
+            .frames
+            .frame_end(Instant::now(), &self.gpu_times, blurring)
+        {
+            plog!("frames", "{report}");
+            self.gpu_times.clear();
+        }
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.settings.flush(Instant::now(), true);
+        backdrop_blur::release(gl);
         gl_context::release_renderer();
     }
 }

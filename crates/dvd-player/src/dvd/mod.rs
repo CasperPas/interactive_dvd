@@ -7,6 +7,7 @@
 
 pub mod cell_clock;
 mod runtime;
+mod runtime_menus;
 mod runtime_timing;
 mod runtime_tracks;
 mod runtime_user;
@@ -14,3 +15,4 @@ pub mod seek_guard;
 pub mod track_selector;
 
 pub use runtime::{DvdRuntime, OverlayState, RuntimeStats, RuntimeStatus};
+pub use runtime_menus::{DvdStreamMenus, DvdStreamOption};

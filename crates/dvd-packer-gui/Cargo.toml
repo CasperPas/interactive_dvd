@@ -15,6 +15,7 @@ anyhow = { workspace = true }
 dvd-core = { workspace = true }
 dvd-parser = { workspace = true }
 dvd-transcode = { workspace = true }
+dvd-ui-theme = { path = "../dvd-ui-theme" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 eframe = { version = "0.38", default-features = false, features = [

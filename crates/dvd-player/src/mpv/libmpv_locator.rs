@@ -12,7 +12,9 @@ pub const LIBMPV_FILE: &str = if cfg!(windows) {
 };
 
 /// Places to look, in order: the explicit path, `IDVD_LIBMPV`, the
-/// executable's folder, and (development builds) the repository's
+/// executable's folder, the packaged library folder next to it (macOS app
+/// bundle `Contents/Frameworks`, Linux AppImage `usr/lib`), and
+/// (development builds) the repository's
 /// `third_party/libmpv/` filled by `tools/fetch-libmpv.ps1`. On Linux and
 /// macOS the bare file name is tried last, so the system loader searches.
 pub fn candidates(explicit: Option<&Path>) -> Vec<PathBuf> {
@@ -29,6 +31,11 @@ pub fn candidates(explicit: Option<&Path>) -> Vec<PathBuf> {
         .and_then(Path::parent)
     {
         out.push(dir.join(LIBMPV_FILE));
+        if cfg!(target_os = "macos") {
+            out.push(dir.join("../Frameworks").join(LIBMPV_FILE));
+        } else if !cfg!(windows) {
+            out.push(dir.join("../lib").join(LIBMPV_FILE));
+        }
     }
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/libmpv");
     out.push(repo.join(LIBMPV_FILE));

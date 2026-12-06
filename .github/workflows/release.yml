@@ -1,0 +1,164 @@
+# Release packages of InterDVD for Windows, macOS and Linux.
+#
+# Runs on a version tag (v*) or by hand. Every package bundles the three programs and
+# an LGPL libmpv as a replaceable shared library; none bundles ffmpeg. The licence
+# gate (`cargo deny check licenses`) runs first and blocks every package job.
+#
+# Verification status: the Windows packages are made and checked on a Windows machine
+# with the same script; the macOS and Linux jobs are written and statically checked
+# (actionlint, shellcheck) but have not run yet, and their packages are published
+# labelled unverified until a person has run them.
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  licences:
+    name: cargo deny (licences)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
+
+  windows:
+    name: Windows .zip and .msi
+    needs: licences
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Tools (cargo-about, WiX 5)
+        shell: pwsh
+        run: |
+          cargo install cargo-about --locked --features cli
+          dotnet tool install --global wix --version 5.0.2
+      - name: LGPL libmpv
+        shell: pwsh
+        run: pwsh tools/fetch-libmpv.ps1
+      - name: Packages
+        shell: pwsh
+        run: pwsh packaging/windows/make-windows-packages.ps1 -OutDir dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows
+          path: |
+            dist/*.zip
+            dist/*.msi
+
+  macos-slice:
+    name: macOS slice (${{ matrix.arch }})
+    needs: licences
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Dependencies
+        run: |
+          brew install meson ninja nasm pkg-config libass
+          python3 -m pip install --break-system-packages jinja2
+      - name: LGPL libmpv
+        run: tools/make-lgpl-libmpv.sh "$RUNNER_TEMP/libmpv"
+      - name: Slice
+        run: packaging/macos/make-macos-dmg.sh slice "$RUNNER_TEMP/libmpv" "dist/slice-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos-slice-${{ matrix.arch }}
+          path: dist/slice-${{ matrix.arch }}
+
+  macos:
+    name: macOS universal .dmg
+    needs: macos-slice
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo-about
+        run: cargo install cargo-about --locked --features cli
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: macos-slice-*
+          path: dist
+      - name: Universal .dmg
+        run: |
+          chmod +x dist/macos-slice-*/bin/*
+          packaging/macos/make-macos-dmg.sh merge dist/macos-slice-arm64 dist/macos-slice-x86_64 dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos
+          path: dist/*.dmg
+
+  linux:
+    name: Linux .AppImage
+    needs: licences
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build nasm pkg-config python3-jinja2 \
+            libass-dev libpulse-dev libasound2-dev libgl-dev libx11-dev libxrandr-dev \
+            libxkbcommon-dev libwayland-dev libgtk-3-dev zlib1g-dev
+          cargo install cargo-about --locked --features cli
+      - name: LGPL libmpv
+        run: tools/make-lgpl-libmpv.sh "$RUNNER_TEMP/libmpv"
+      - name: AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: packaging/linux/make-linux-appimage.sh "$RUNNER_TEMP/libmpv" dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux
+          path: dist/*.AppImage
+
+  publish:
+    name: Draft release
+    needs: [windows, macos, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft release (macOS and Linux labelled unverified)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<'EOF'
+          Packages of InterDVD (player, packer window, command-line packer).
+
+          - Windows (.zip portable, .msi per-user install): tested on Windows 11.
+          - macOS universal .dmg: **unverified** (made by CI, not yet run by a person);
+            signed ad hoc, not notarised: open with right-click > Open the first time.
+          - Linux .AppImage: **unverified** (made by CI, not run).
+
+          Packing needs ffmpeg installed separately; it is not bundled. libmpv ships as
+          a separate LGPL library that can be replaced; see the licence folder in each
+          package.
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "InterDVD $TAG" --notes-file notes.md dist/*

@@ -1,0 +1,54 @@
+<!--
+  WiX Toolset 5 source of the InterDVD .msi: a per-user install (no administrator
+  rights) into %LOCALAPPDATA%\Programs\InterDVD with Start menu shortcuts for the
+  player and the packer. Everything staged by make-windows-packages.ps1 is installed
+  as is (programs, libmpv-2.dll, notices). Uninstall from Settings > Apps removes it all.
+
+  wix build packaging/windows/interdvd.wxs -arch x64 -d Version=0.1.0 -d StageDir=<stage> -o InterDVD.msi
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="InterDVD"
+           Manufacturer="Le Tuan Linh"
+           Version="$(var.Version)"
+           UpgradeCode="6f0d8a52-3c1e-4b7a-9d55-2a9e1c7b4e10"
+           Scope="perUser"
+           Compressed="yes">
+    <SummaryInformation Description="InterDVD: interactive DVD packer and player" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of InterDVD is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="InterDVD" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MenuFolder" Name="InterDVD" />
+    </StandardDirectory>
+
+    <!-- Every staged file, folders included. -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.StageDir)\**" />
+    </ComponentGroup>
+
+    <!-- Per-user shortcuts need a registry key path. -->
+    <Component Id="Shortcuts" Directory="MenuFolder" Guid="b8a1f3e4-5d2c-4e6f-9a7b-1c3d5e7f9a20">
+      <Shortcut Id="PlayerShortcut" Name="InterDVD Player"
+                Description="Play interactive DVD files and other media"
+                Target="[INSTALLFOLDER]dvd-player.exe" WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="PackerShortcut" Name="InterDVD Packer"
+                Description="Pack a DVD into an interactive Matroska file"
+                Target="[INSTALLFOLDER]dvd-packer-gui.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RemoveFolder Id="RemoveMenuFolder" On="uninstall" />
+      <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      <RemoveFolder Id="RemoveProgramsDir" Directory="ProgramsDir" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\InterDVD" Name="installed" Type="integer" Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="InterDVD">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="Shortcuts" />
+    </Feature>
+  </Package>
+</Wix>

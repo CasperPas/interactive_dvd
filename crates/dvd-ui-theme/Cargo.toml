@@ -1,0 +1,15 @@
+[package]
+name = "dvd-ui-theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "InterDVD: shared look (colours, spacing, type scale) of the player and packer windows"
+
+[lints]
+workspace = true
+
+[dependencies]
+# Same egui as both windows' eframe 0.38; no features of its own.
+egui = { version = "0.38", default-features = false }

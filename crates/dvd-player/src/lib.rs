@@ -10,21 +10,28 @@
 //! - [`overlay`]: video placement in the window and menu button overlays.
 //! - [`input`]: key and pointer mapping.
 //! - [`script`]: scripted input and live navigation traces (verification).
-//! - [`app`], [`session`], [`gl_context`], [`ui`]: the window and its parts.
+//! - [`app`], [`session`], [`gl_context`], [`ui`]: the window and its parts
+//!   (chromeless title bar, floating controls, backdrop blur, gestures).
+//! - [`player_settings`]: the remembered volume.
 //!
 //! All `unsafe` lives in `dvd-mpv-sys` and in eframe's OpenGL backend.
 
 pub mod app;
+mod app_commands;
+mod app_input;
 mod app_view;
 pub mod cli_options;
 pub mod container;
 pub mod dvd;
 pub mod frame_capture;
+pub mod frame_stats;
 pub mod gl_context;
 pub mod input;
 pub mod mpv;
 pub mod overlay;
 pub mod player_log;
+pub mod player_settings;
 pub mod script;
 pub mod session;
+mod session_commands;
 pub mod ui;

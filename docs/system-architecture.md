@@ -65,7 +65,8 @@ the shared library at run time (`libloading`), so the workspace builds without l
 | `dvd-transcode` | library | ffmpeg discovery, per-segment encode, PTS measurement, final mux |
 | `dvd-packer-cli` | binary | Headless packer; also `inspect` and `trace` subcommands |
 | `dvd-packer-gui` | binary | `eframe`/`egui` and `rfd`; HandBrake-style layout |
-| `dvd-mpv-sys` | library | libmpv FFI (bindgen output, run-time loading); the only crate with `unsafe` |
+| `dvd-mpv-sys` | library | libmpv FFI (bindgen output, run-time loading) and the GL backdrop-blur pass; the only crate with `unsafe` |
+| `dvd-ui-theme` | library | Shared look of both windows: colours, spacing, radii, type scale, motion, egui style ([design guidelines](design-guidelines.md)) |
 | `dvd-player` | binary | `eframe` (glow backend), `egui` and libmpv |
 | `tools/oracle` | dev-only | libdvdnav trace harness; not a workspace member, excluded from release builds |
 
@@ -251,8 +252,8 @@ Rules for the model
 
 - `eframe` (glow backend) and `egui`. eframe owns the window and GL context; mpv renders through the libmpv
   render API into the default framebuffer from an egui paint callback, using eframe's GL function
-  resolver. The base subpicture, button highlights and HUD are egui textures and widgets painted after
-  it in the same frame. (Raw `glutin`/`glow` would need `unsafe` in the player crate.)
+  resolver. The base subpicture, button highlights and on-screen controls are egui textures and widgets
+  painted after it in the same frame. (Raw `glutin`/`glow` would need `unsafe` in the player crate.)
 - Tag detection and attachment loading through a small own EBML reader (top-level elements before the
   first cluster plus SeekHead targets; the payload is never read). Overlays come from `overlays.zip`
   through an own reader for stored entries (by exact name, CRC-checked). Size caps bound the manifest,
@@ -287,12 +288,65 @@ Rules for the model
 - **Scrubbing** is locked while a button set is active or while the PGC prohibits it (UOPs).
 - **Still menus:** hold the last frame; keep overlay and input live; menu audio loops by seeking.
 
-**UX:** chromeless window; floating translucent on-screen controls with Root Menu, Title Menu, chapter,
-audio and subtitle controls; remote-style keys. Background blur behind the controls is a custom shader in the GL pass.
+**Window and controls** (`crates/dvd-player/src/ui/`)
 
-## 8. Known limits
+- **Chrome** (`window_chrome.rs`, `window_resize.rs`): Windows and Linux use a borderless window with an
+  own title bar over the video (title, minimise, maximise/restore, close; drag via `StartDrag`, double click
+  maximises) and invisible edge strips that hand resizing to the system (`BeginResize`), so snapping stays
+  the system's. macOS keeps its traffic lights over a transparent full-size title bar. `--native-frame`
+  falls back to the system frame. The title bar fades with the controls; fullscreen hides it.
+- **Floating controls** (`osc_pill.rs`, `osc_pill_rows.rs`, `seek_bar.rs`): a rounded pill over the bottom
+  of the video (the video keeps the whole window). Rows: the DVD group (Root Menu, Title Menu; Audio,
+  Subtitles, Angle menus) for interactive files only; volume with mute, previous chapter / play-pause /
+  next chapter, fullscreen; elapsed time, seek bar with chapter gaps and a hover time bubble, length.
+  For interactive files the seek bar covers the current PGC (time and chapter marks from the seek guard's
+  cell list) and is disabled when a seek would be refused.
+- **Fade** (`osc_fade.rs`): controls show on any input and hide after 2.5 s without pointer or key
+  input, unless the pointer is over them, a menu is open or no file is open; 0.2 s fade.
+- **Track menus** (`track_menus.rs`): interactive files list the PGC's logical streams and the title's
+  angles and send `SetAudio`/`SetSubpicture`/`SetAngle` to the VM (the stream marked is the one the VM
+  really plays); plain files list mpv's tracks and set `aid`/`sid`.
+- **Gestures** (`gestures.rs`): vertical scroll changes volume (5 % per line), horizontal scroll (or Shift
+  + scroll) scrubs 5 s per line, sent at most every 80 ms. Scrubbing is refused while a menu is active.
+- **Backdrop** (`backdrop_blur.rs` here and in `dvd-mpv-sys`): a GL pass blits the frame under the pill at
+  half size, blurs it (four horizontal + vertical pass pairs with widening taps) and composites it with
+  a rounded-rectangle mask and a dark tint, timed with GPU timer queries. `--backdrop auto` (default) keeps
+  the blur while its median GPU time over 30 frames stays under 1.5 ms and otherwise switches to a flat
+  translucent fill; `blur` and `flat` force one.
+- **Plain-file mode:** mpv chapters for marks and chapter buttons, track menus, dropped subtitle files
+  (`srt ass ssa vtt sub idx sup`) added with `sub-add`, any other dropped file opened.
+- **Remembered volume** (`player_settings.rs`): volume and mute in `<config dir>/InterDVD/player.json`
+  (`IDVD_PLAYER_SETTINGS` overrides), written at most once a second and on exit; `--mute` mutes one run
+  without changing the remembered state.
+- **Render timing:** mpv's render call never blocks for a frame's display time
+  (`MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 0`, `video-timing-offset=0`), so the UI runs at the display
+  rate (8.3 ms frame interval measured on a 120 Hz display with the controls and blur shown).
+- **Verification hooks:** `--script` steps `pointer`, `click-control <name>` (real egui clicks injected
+  through `raw_input_hook` at a named widget), `scroll`, `drop`, `measure-frames`, `backdrop`.
 
-- Linux builds are produced and packaged but not verified. Windows and macOS are the verified platforms.
+## 8. Packaging
+
+| OS | Package | libmpv | Made by |
+|---|---|---|---|
+| Windows x86_64 | `.zip` (portable) and per-user `.msi` (WiX 5, `%LOCALAPPDATA%\Programs\InterDVD`) | zhongfly LGPL `libmpv-2.dll` next to the programs | `packaging/windows/make-windows-packages.ps1` |
+| macOS universal | `.dmg` with `InterDVD Player.app` (libmpv in `Contents/Frameworks`), `InterDVD Packer.app`, command-line packer | own LGPL build per architecture, joined with `lipo` | `tools/make-lgpl-libmpv.sh`, `packaging/macos/make-macos-dmg.sh` |
+| Linux x86_64 | `.AppImage` (player; `packer` / `cli` arguments start the others) | own LGPL build in `usr/lib` | `tools/make-lgpl-libmpv.sh`, `packaging/linux/make-linux-appimage.sh` |
+
+Every package holds the three programs, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.html` (generated by
+`cargo about` from cargo metadata, `packaging/third-party-notices/`) and a libmpv licence folder (LGPL
+2.1/3 and GPL 3 texts, `SOURCE.txt` naming the exact sources). ffmpeg is never bundled; the scripts fail
+if an ffmpeg program ends up in a package. libmpv is loaded at run time by file name (IDVD_LIBMPV, the
+program's folder, then the bundle's library folder), so replacing the file replaces the library.
+`.github/workflows/release.yml` runs `cargo deny check licenses` first, then the three package jobs, and
+drafts a release with macOS and Linux labelled unverified. Steps: [deployment guide](deployment-guide.md).
+
+## 9. Known limits
+
+- Only Windows packages have been made and run (Windows 11). The macOS and Linux package scripts and the
+  release workflow are statically checked only; Linux stays unverified by design, macOS until run on a Mac.
+- The borderless window's drag, resize, snap and caption buttons were exercised by scripted clicks only;
+  a person has to confirm them by hand on each OS (`--native-frame` is the fallback).
+- The FFmpeg licence of the Windows libmpv (LGPL 3 per its build project) is not stated inside the DLL.
 - Multi-angle and multi-VTS corpus discs are needed to verify acceptance criteria 4 and the per-domain
   audio mapping. Until then those paths are unverified.
 - The synthetic-media spikes do not prove behaviour on real discs. Spike checks are repeated on the first real packed disc.

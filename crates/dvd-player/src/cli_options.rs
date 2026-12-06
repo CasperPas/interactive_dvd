@@ -4,9 +4,11 @@ use std::path::PathBuf;
 
 use clap::Parser;
 
+use crate::ui::backdrop_blur::BackdropMode;
+
 /// Plays interactive DVD Matroska files with their menus, and any other
 /// media file plainly.
-#[derive(Debug, Clone, Default, Parser)]
+#[derive(Debug, Clone, Parser)]
 #[command(name = "dvd-player", version)]
 pub struct CliOptions {
     /// Media file to open (or drop one on the window, or press O).
@@ -50,7 +52,17 @@ pub struct CliOptions {
     #[arg(long)]
     pub no_hud: bool,
 
-    /// Start muted.
+    /// Start muted (this run only; the remembered mute is kept).
     #[arg(long)]
     pub mute: bool,
+
+    /// Use the system's window frame instead of the borderless one.
+    #[arg(long)]
+    pub native_frame: bool,
+
+    /// Backdrop of the on-screen controls: blurred video, a flat
+    /// translucent fill, or blur with an automatic fallback to flat when
+    /// its measured GPU time is too high.
+    #[arg(long, value_enum, default_value_t = BackdropMode::Auto)]
+    pub backdrop: BackdropMode,
 }

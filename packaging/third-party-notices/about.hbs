@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>InterDVD third-party notices</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2em auto; padding: 0 1em;
+         background: #0b0c0e; color: #e8e9eb; line-height: 1.45; }
+  a { color: #3d8bff; }
+  pre { white-space: pre-wrap; background: #16171a; border: 1px solid #2f3238; padding: 1em;
+        border-radius: 8px; font-size: 12px; }
+  li { margin: 0.15em 0; }
+  .muted { color: #9a9ea6; }
+</style>
+</head>
+<body>
+<h1>InterDVD third-party notices</h1>
+<p>InterDVD itself is licensed under the Apache License 2.0 (see LICENSE and NOTICE).
+It is built from the Rust crates listed below, under the licences shown with their full texts.
+libmpv, which ships next to the programs as a separate, replaceable library, is covered in
+<code>licenses/libmpv/</code>, not here. ffmpeg is not shipped.</p>
+
+<h2>Licences used</h2>
+<ul>
+{{#each overview}}
+  <li><a href="#{{id}}">{{name}}</a> ({{count}} crate(s))</li>
+{{/each}}
+</ul>
+
+<h2>Licence texts</h2>
+{{#each licenses}}
+<section>
+  <h3 id="{{id}}">{{name}}</h3>
+  <p class="muted">Used by:</p>
+  <ul>
+  {{#each used_by}}
+    <li><a href="{{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}">{{crate.name}} {{crate.version}}</a></li>
+  {{/each}}
+  </ul>
+  <pre>{{text}}</pre>
+</section>
+{{/each}}
+</body>
+</html>

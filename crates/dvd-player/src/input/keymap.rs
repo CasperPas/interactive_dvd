@@ -14,9 +14,14 @@
 //! | F | fullscreen | same |
 //! | H | show or hide the controls | same |
 //! | Q | quit | same |
+//!
+//! The on-screen controls, scrolling and the window's caption buttons issue
+//! the same commands, plus the volume, track and window ones below.
 
 use dvd_core::vm::{Direction, Event, MenuKind};
 use eframe::egui::Key;
+
+pub use crate::dvd::track_selector::TrackKind;
 
 /// What a key (or HUD control) asks for.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,9 +38,18 @@ pub enum PlayerCommand {
     CycleAudio,
     CycleSubtitle,
     CycleAngle,
+    /// Volume in percent (0..=100).
+    SetVolume(f64),
+    /// Volume change in percentage points.
+    VolumeBy(f64),
+    ToggleMute,
+    /// Plain files: select mpv track `id` of a kind (`None`: off).
+    SelectTrack(TrackKind, Option<i64>),
     Open,
     ToggleFullscreen,
     ToggleHud,
+    Minimize,
+    ToggleMaximize,
     Quit,
 }
 

@@ -54,7 +54,7 @@ VM with oracle, extraction, mux, player core, then the two GUIs.
 | 5 | [Encode, Measure, Manifest and Mux](./phase-05-encode-measure-manifest-and-mux.md) | Completed |
 | 6 | [Player Core](./phase-06-player-core.md) | Done on Windows; macOS, angles, nav timer unverified |
 | 7 | [Packer GUI](./phase-07-packer-gui.md) | Completed |
-| 8 | [Player Polish and Packaging](./phase-08-player-polish-and-packaging.md) | In progress |
+| 8 | [Player Polish and Packaging](./phase-08-player-polish-and-packaging.md) | Done on Windows; macOS/Linux packages, clean-machine install unverified |
 
 ## Dependencies
 

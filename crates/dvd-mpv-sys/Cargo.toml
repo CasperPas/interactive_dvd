@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "InterDVD: thin libmpv FFI (loaded at run time) and its safe wrapper"
+description = "InterDVD: thin libmpv FFI (loaded at run time), its safe wrapper and the player's GL passes"
 
 # The only crate allowed to use `unsafe`: it mirrors the workspace lints except
 # `unsafe_code`, and asks for a SAFETY comment on every unsafe block.
@@ -19,5 +19,7 @@ all = { level = "warn", priority = -1 }
 undocumented_unsafe_blocks = "warn"
 
 [dependencies]
+# Same glow as eframe 0.38's egui_glow, so the player can hand over its context.
+glow = "0.17"
 libloading = "0.9"
 thiserror = { workspace = true }

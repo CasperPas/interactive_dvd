@@ -142,7 +142,9 @@ impl RenderContext {
     }
 
     /// Renders the current video frame into framebuffer `fbo` (0: the
-    /// default framebuffer) of `width` x `height` pixels.
+    /// default framebuffer) of `width` x `height` pixels. Never waits for the
+    /// frame's display time (mpv's default would hold the UI thread to the
+    /// video frame rate); the caller presents at the display's rate.
     pub fn render(&self, fbo: i32, width: i32, height: i32, flip_y: bool) -> Result<(), MpvError> {
         let mut target = ffi::mpv_opengl_fbo {
             fbo,
@@ -151,9 +153,14 @@ impl RenderContext {
             internal_format: 0,
         };
         let mut flip: c_int = flip_y.into();
+        let mut block: c_int = 0;
         let mut params = [
             param(ffi::MPV_RENDER_PARAM_OPENGL_FBO, (&raw mut target).cast()),
             param(ffi::MPV_RENDER_PARAM_FLIP_Y, (&raw mut flip).cast()),
+            param(
+                ffi::MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+                (&raw mut block).cast(),
+            ),
             param(ffi::MPV_RENDER_PARAM_INVALID, ptr::null_mut()),
         ];
         let lib = self.mpv.library();

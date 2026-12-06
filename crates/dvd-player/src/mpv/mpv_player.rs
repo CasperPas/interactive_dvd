@@ -7,6 +7,13 @@ use dvd_mpv_sys::{Mpv, MpvError, MpvLibrary};
 
 use crate::plog;
 
+/// Volume and mute to start with (remembered from the last run).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AudioStart {
+    pub volume: f64,
+    pub muted: bool,
+}
+
 /// A configured mpv core (rendering through the libmpv render API).
 #[derive(Debug, Clone)]
 pub struct MpvPlayer {
@@ -18,10 +25,11 @@ impl MpvPlayer {
     /// whenever events are queued; it must only schedule event processing.
     pub fn new(
         lib: Arc<MpvLibrary>,
-        mute: bool,
+        audio: AudioStart,
         wakeup: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, MpvError> {
         let mpv = Mpv::create(lib)?;
+        let volume = format!("{:.1}", audio.volume.clamp(0.0, 100.0));
         let options = [
             ("vo", "libmpv"),
             ("config", "no"),
@@ -41,7 +49,12 @@ impl MpvPlayer {
             ("hr-seek", "yes"),
             ("hwdec", "auto-safe"),
             ("screenshot-format", "png"),
-            ("mute", if mute { "yes" } else { "no" }),
+            // The renderer never blocks for a frame's display time (the UI
+            // runs at the display rate); mpv then hands frames over when
+            // they are due instead of slightly early, keeping A/V sync.
+            ("video-timing-offset", "0"),
+            ("mute", if audio.muted { "yes" } else { "no" }),
+            ("volume", volume.as_str()),
         ];
         for (name, value) in options {
             mpv.set_option(name, value)?;
@@ -121,6 +134,25 @@ impl MpvPlayer {
             self.mpv
                 .set_property_flag("sub-forced-events-only", forced_only),
         );
+    }
+
+    /// Volume in percent, clamped to 0..=100.
+    pub fn set_volume(&self, percent: f64) {
+        let v = percent.clamp(0.0, 100.0);
+        Self::report(
+            "volume",
+            self.mpv.set_property_string("volume", &format!("{v:.1}")),
+        );
+    }
+
+    pub fn set_mute(&self, muted: bool) {
+        Self::report("mute", self.mpv.set_property_flag("mute", muted));
+    }
+
+    /// Adds an external subtitle file and selects it.
+    pub fn add_subtitle(&self, path: &Path) {
+        let target = path.to_string_lossy();
+        Self::report("sub-add", self.mpv.command(&["sub-add", &target, "select"]));
     }
 
     /// Runs an mpv input command (plain playback keys: chapters, cycling).

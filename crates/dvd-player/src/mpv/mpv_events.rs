@@ -18,6 +18,11 @@ pub enum PlayerEvent {
     TrackList(String),
     /// Display size after aspect correction (`dwidth`, `dheight`).
     DisplaySize(Option<i64>, Option<i64>),
+    /// Volume in percent.
+    Volume(f64),
+    Muted(bool),
+    /// `chapter-list` as JSON.
+    ChapterList(String),
     FileLoaded,
     /// A seek finished and playback continues from the new position.
     PlaybackRestart,
@@ -26,7 +31,7 @@ pub enum PlayerEvent {
 }
 
 /// Observed properties: (reply id, name, format).
-const OBSERVED: [(u64, &str, PropertyKind); 7] = [
+const OBSERVED: [(u64, &str, PropertyKind); 10] = [
     (1, "time-pos", PropertyKind::Double),
     (2, "duration", PropertyKind::Double),
     (3, "pause", PropertyKind::Flag),
@@ -34,6 +39,9 @@ const OBSERVED: [(u64, &str, PropertyKind); 7] = [
     (5, "track-list", PropertyKind::String),
     (6, "dwidth", PropertyKind::Int),
     (7, "dheight", PropertyKind::Int),
+    (8, "volume", PropertyKind::Double),
+    (9, "mute", PropertyKind::Flag),
+    (10, "chapter-list", PropertyKind::String),
 ];
 
 /// Registers the property observers.
@@ -125,6 +133,12 @@ fn property(
             PropertyValue::String(json) => PlayerEvent::TrackList(json),
             _ => return None,
         },
+        "chapter-list" => match value {
+            PropertyValue::String(json) => PlayerEvent::ChapterList(json),
+            _ => return None,
+        },
+        "volume" => PlayerEvent::Volume(double(&value)?),
+        "mute" => PlayerEvent::Muted(flag),
         "dwidth" => {
             display.0 = int;
             PlayerEvent::DisplaySize(display.0, display.1)

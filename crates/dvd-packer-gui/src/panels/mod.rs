@@ -10,7 +10,8 @@ mod structure_tab;
 mod summary_tab;
 mod video_tab;
 
-use eframe::egui;
+use dvd_ui_theme::{colour, spacing};
+use eframe::egui::{self, Margin, RichText};
 
 use crate::app_state::{AppState, Tab, UiAction};
 
@@ -23,39 +24,65 @@ const TABS: [(Tab, &str); 4] = [
 
 /// Draws the whole window; actions needing the worker go to `actions`.
 pub fn draw(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>) {
-    egui::Panel::top("source").show(ui, |ui| {
-        ui.add_space(4.0);
-        source_bar::show(ui, state, actions);
-        ui.separator();
-        ffmpeg_status::show(ui, state, actions);
-        ui.separator();
-        ui.horizontal(|ui| {
-            for (tab, label) in TABS {
-                ui.selectable_value(&mut state.tab, tab, label);
-            }
+    // Raised panels (source, progress) frame the darker work area.
+    let panel = |fill| {
+        egui::Frame::new()
+            .fill(fill)
+            .inner_margin(Margin::symmetric(spacing::L as i8, spacing::M as i8))
+    };
+    egui::Panel::top("source")
+        .frame(panel(colour::SURFACE).stroke(egui::Stroke::new(1.0, colour::BORDER)))
+        .show(ui, |ui| {
+            source_bar::show(ui, state, actions);
+            ui.add_space(spacing::XS);
+            ffmpeg_status::show(ui, state, actions);
+            ui.add_space(spacing::S);
+            tab_strip(ui, state);
         });
-        ui.add_space(2.0);
-    });
     egui::Panel::bottom("progress")
         .resizable(true)
+        .frame(panel(colour::SURFACE).stroke(egui::Stroke::new(1.0, colour::BORDER)))
         .show(ui, |ui| {
-            ui.add_space(4.0);
             progress_footer::show(ui, state, actions);
-            ui.add_space(4.0);
         });
-    egui::CentralPanel::default().show(ui, |ui| {
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                // Settings stay fixed while a pack runs.
-                let running = state.is_running();
-                ui.add_enabled_ui(!running, |ui| match state.tab {
-                    Tab::Summary => summary_tab::show(ui, state),
-                    Tab::Video => video_tab::show(ui, state),
-                    Tab::AudioSubtitles => audio_subtitle_tab::show(ui, state),
-                    Tab::Structure => structure_tab::show(ui, state, actions),
+    egui::CentralPanel::default()
+        .frame(panel(colour::BACKGROUND))
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    // Settings stay fixed while a pack runs.
+                    let running = state.is_running();
+                    ui.add_enabled_ui(!running, |ui| match state.tab {
+                        Tab::Summary => summary_tab::show(ui, state),
+                        Tab::Video => video_tab::show(ui, state),
+                        Tab::AudioSubtitles => audio_subtitle_tab::show(ui, state),
+                        Tab::Structure => structure_tab::show(ui, state, actions),
+                    });
                 });
+        });
+}
+
+/// The tabs as a segmented row: the selected one filled with the accent.
+fn tab_strip(ui: &mut egui::Ui, state: &mut AppState) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = spacing::XS;
+        for (tab, label) in TABS {
+            let selected = state.tab == tab;
+            let text = RichText::new(label).color(if selected {
+                colour::TEXT
+            } else {
+                colour::TEXT_MUTED
             });
+            let fill = if selected {
+                colour::ACCENT_PRESSED
+            } else {
+                colour::SURFACE_RAISED
+            };
+            if ui.add(egui::Button::new(text).fill(fill)).clicked() {
+                state.tab = tab;
+            }
+        }
     });
 }
 

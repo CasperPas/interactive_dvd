@@ -3,63 +3,16 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use dvd_core::trace::Step;
-use dvd_core::vm::{Domain, Event, Playback};
-
+use super::script_nav_waits::nav_step;
 use super::script_step::{RUN_TOKEN, ScriptStep};
+use super::script_step_state::{Progress, ScriptOutput, StepState, WAIT_LIMIT, wait_done};
 use crate::dvd::DvdRuntime;
 use crate::input::{KeyContext, PlayerCommand, command_for_key};
 use crate::mpv::MpvPlayer;
 use crate::plog;
 use crate::session::Session;
-
-/// Seconds before a cell's end that a scripted wait skips to.
-const TAIL_LEAD: f64 = 1.0;
-/// Longest a single cell end, still or capture may take.
-const WAIT_LIMIT: Duration = Duration::from_secs(60);
-const WAIT_BUTTONS_LIMIT: usize = 64;
-const WAIT_TITLE_LIMIT: usize = 256;
-
-/// What the app must do for the script.
-#[derive(Debug, Clone)]
-pub enum ScriptOutput {
-    Command(PlayerCommand),
-    /// Pointer at video storage pixel `(x, y)`; `click` or hover.
-    Pointer {
-        x: f32,
-        y: f32,
-        click: bool,
-    },
-    /// Window capture to this path; the flag is set once written.
-    Capture(PathBuf, Arc<AtomicBool>),
-    Quit,
-}
-
-/// Wait state of the step being executed.
-#[derive(Debug, Clone)]
-pub(super) enum StepState {
-    Until(Instant),
-    CellEnd {
-        ends: u64,
-        deadline: Instant,
-    },
-    Still {
-        deadline: Instant,
-    },
-    Advance {
-        done: usize,
-        inner: Option<Box<StepState>>,
-    },
-    Flag(Arc<AtomicBool>, Instant),
-}
-
-pub(super) enum Progress {
-    Done,
-    Pending,
-    Failed(String),
-}
 
 /// Everything a step may touch.
 pub(super) struct StepContext<'a> {
@@ -186,12 +139,28 @@ pub(super) fn execute(
             let time = mpv.time_pos().map_or("-".to_owned(), |t| format!("{t:.3}"));
             let track = |n: &str| mpv.property_text(n).unwrap_or_default();
             let tracks = format!(
-                "aid {} sid {} pause {}",
+                "aid {} sid {} pause {} volume {} mute {}",
                 track("aid"),
                 track("sid"),
-                track("pause")
+                track("pause"),
+                track("volume"),
+                track("mute")
             );
             plog!("script", "{text} [time-pos {time}; {tracks}; {status:?}]");
+            Progress::Done
+        }
+        ScriptStep::Input(input) => {
+            let input = input.clone();
+            wait_done(state, now, cx.out, |done| ScriptOutput::Input(input, done))
+        }
+        ScriptStep::MeasureFrames(d) => {
+            let d = *d;
+            wait_done(state, now, cx.out, |done| {
+                ScriptOutput::MeasureFrames(d, done)
+            })
+        }
+        ScriptStep::Backdrop(mode) => {
+            cx.out.push(ScriptOutput::Backdrop(*mode));
             Progress::Done
         }
         ScriptStep::Quit => {
@@ -199,141 +168,5 @@ pub(super) fn execute(
             Progress::Done
         }
         ScriptStep::Sleep(_) => Progress::Done,
-    }
-}
-
-fn nav_step(
-    step: Step,
-    rt: &mut DvdRuntime,
-    mpv: &MpvPlayer,
-    now: Instant,
-    state: &mut Option<StepState>,
-) -> Progress {
-    match step {
-        Step::Event(Event::ButtonActivate) => {
-            rt.activate(mpv);
-            Progress::Done
-        }
-        Step::Event(e) => {
-            rt.user_event(e, mpv);
-            Progress::Done
-        }
-        Step::WaitCellEnd => wait_cell_end(rt, mpv, now, state),
-        Step::WaitStill => wait_still(rt, mpv, now, state),
-        Step::WaitButtons => advance_until(rt, mpv, now, state, WAIT_BUTTONS_LIMIT, |rt| {
-            rt.vm().state().buttons.is_some()
-        }),
-        Step::WaitTitle => advance_until(rt, mpv, now, state, WAIT_TITLE_LIMIT, |rt| {
-            let s = rt.vm().state();
-            s.location.domain == Domain::VtsTitle && s.playback == Playback::Cell
-        }),
-        Step::ForEachButton => Progress::Done,
-    }
-}
-
-/// If a cell plays, lets it end (skipping to its last second first).
-fn wait_cell_end(
-    rt: &mut DvdRuntime,
-    mpv: &MpvPlayer,
-    now: Instant,
-    state: &mut Option<StepState>,
-) -> Progress {
-    match state {
-        None if rt.vm().state().playback == Playback::Cell => {
-            *state = Some(StepState::CellEnd {
-                ends: rt.stats().cell_ends,
-                deadline: now + WAIT_LIMIT,
-            });
-            rt.skip_to_cell_tail(TAIL_LEAD, mpv);
-            Progress::Pending
-        }
-        None => Progress::Done,
-        Some(StepState::CellEnd { ends, deadline }) => {
-            let ended = rt.stats().cell_ends > *ends || rt.vm().state().playback != Playback::Cell;
-            if ended {
-                Progress::Done
-            } else if now < *deadline {
-                Progress::Pending
-            } else {
-                Progress::Failed("cell did not end".to_owned())
-            }
-        }
-        Some(_) => Progress::Failed("bad wait state".to_owned()),
-    }
-}
-
-/// If a still is held, ends it: infinite ones as a user skip, timed ones
-/// by waiting for their timeout.
-fn wait_still(
-    rt: &mut DvdRuntime,
-    mpv: &MpvPlayer,
-    now: Instant,
-    state: &mut Option<StepState>,
-) -> Progress {
-    let held = match rt.vm().state().playback {
-        Playback::Still { seconds } => Some(seconds),
-        _ => None,
-    };
-    match (state.as_ref(), held) {
-        (None, Some(255)) => {
-            rt.skip_still(mpv);
-            Progress::Done
-        }
-        (None, Some(s)) => {
-            *state = Some(StepState::Still {
-                deadline: now + Duration::from_secs(u64::from(s)) + WAIT_LIMIT,
-            });
-            Progress::Pending
-        }
-        (_, None) => Progress::Done,
-        (Some(StepState::Still { deadline }), Some(_)) if now < *deadline => Progress::Pending,
-        _ => Progress::Failed("still did not end".to_owned()),
-    }
-}
-
-/// Ends cells and stills until `goal` holds (at most `limit` of them).
-fn advance_until(
-    rt: &mut DvdRuntime,
-    mpv: &MpvPlayer,
-    now: Instant,
-    state: &mut Option<StepState>,
-    limit: usize,
-    goal: impl Fn(&DvdRuntime) -> bool,
-) -> Progress {
-    let (mut done, mut inner) = match state.take() {
-        Some(StepState::Advance { done, inner }) => (done, inner.map(|b| *b)),
-        _ => (0, None),
-    };
-    loop {
-        if inner.is_none() && goal(rt) {
-            return Progress::Done;
-        }
-        // A wait in progress continues as the kind it started as.
-        let progress = match (&inner, rt.vm().state().playback) {
-            (Some(StepState::CellEnd { .. }), _) | (None, Playback::Cell) => {
-                wait_cell_end(rt, mpv, now, &mut inner)
-            }
-            (Some(StepState::Still { .. }), _) | (None, Playback::Still { .. }) => {
-                wait_still(rt, mpv, now, &mut inner)
-            }
-            _ => return Progress::Failed("stopped before the goal".to_owned()),
-        };
-        match progress {
-            Progress::Pending => {
-                *state = Some(StepState::Advance {
-                    done,
-                    inner: inner.map(Box::new),
-                });
-                return Progress::Pending;
-            }
-            Progress::Failed(e) => return Progress::Failed(e),
-            Progress::Done => {
-                inner = None;
-                done += 1;
-                if done > limit {
-                    return Progress::Failed(format!("goal not met after {limit} cell/still ends"));
-                }
-            }
-        }
     }
 }

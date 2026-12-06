@@ -16,7 +16,8 @@ use dvd_core::trace::Step;
 use dvd_core::vm::Event;
 
 use super::script_step::{Script, ScriptLine, ScriptStep};
-use super::script_step_exec::{Progress, ScriptOutput, StepContext, StepState, execute};
+use super::script_step_exec::{StepContext, execute};
+use super::script_step_state::{Progress, ScriptOutput, StepState};
 use crate::mpv::MpvPlayer;
 use crate::plog;
 use crate::session::{Mode, Session};

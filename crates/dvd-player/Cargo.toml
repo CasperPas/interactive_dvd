@@ -15,6 +15,7 @@ anyhow = { workspace = true }
 clap = { workspace = true }
 dvd-core = { workspace = true }
 dvd-mpv-sys = { path = "../dvd-mpv-sys" }
+dvd-ui-theme = { path = "../dvd-ui-theme" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -24,3 +25,6 @@ thiserror = { workspace = true }
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 png = "0.18"
 rfd = "0.18"
+# Per-user config directory for the remembered volume (MIT/Apache; the
+# `directories` family pulls an MPL-2.0 crate).
+etcetera = "0.11"

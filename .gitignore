@@ -34,3 +34,6 @@ traces/
 Thumbs.db
 .vscode/
 .idea/
+
+# Packages made by packaging/*/make-*-packages scripts
+dist/

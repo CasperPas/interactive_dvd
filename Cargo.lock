@@ -835,6 +835,7 @@ dependencies = [
 name = "dvd-mpv-sys"
 version = "0.1.0"
 dependencies = [
+ "glow",
  "libloading 0.9.1",
  "thiserror 2.0.21",
 ]
@@ -862,6 +863,7 @@ dependencies = [
  "dvd-core",
  "dvd-parser",
  "dvd-transcode",
+ "dvd-ui-theme",
  "eframe",
  "etcetera",
  "png",
@@ -887,7 +889,9 @@ dependencies = [
  "clap",
  "dvd-core",
  "dvd-mpv-sys",
+ "dvd-ui-theme",
  "eframe",
+ "etcetera",
  "png",
  "rfd",
  "serde",
@@ -915,6 +919,13 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "dvd-ui-theme"
+version = "0.1.0"
+dependencies = [
+ "egui",
 ]
 
 [[package]]

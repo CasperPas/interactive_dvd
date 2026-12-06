@@ -1,0 +1,41 @@
+libmpv in this package (libmpv-2.dll)
+=====================================
+
+InterDVD Player plays video through libmpv, which is shipped as the separate
+shared library libmpv-2.dll next to dvd-player.exe. It is not part of InterDVD
+and is not covered by InterDVD's Apache-2.0 licence.
+
+Licence
+-------
+The DLL is an LGPL build of mpv (configured with -Dgpl=false; the configure
+line is embedded in the DLL) statically linking FFmpeg and other libraries.
+
+- mpv (libmpv), version v0.42.0-255-g2a106158f: GNU LGPL 2.1 or later,
+  text in LGPL-2.1.txt.
+- FFmpeg inside the DLL: an LGPL build (no --enable-gpl, no --enable-nonfree)
+  according to the build project below. The build project states that its
+  LGPL builds use FFmpeg under LGPL version 3 (FFmpeg's --enable-version3);
+  the DLL does not carry FFmpeg's own licence string, so this could not be
+  confirmed from the binary. LGPL-3.0.txt and GPL-3.0.txt (which LGPL 3
+  incorporates) are included for that case.
+- The other libraries linked into the DLL keep their own licences; see the
+  build project for the list.
+
+Source
+------
+- Binary: zhongfly/mpv-winbuild, release 2026-12-06-2a106158fb, asset
+  mpv-dev-lgpl-x86_64-20261206-git-2a106158fb.7z
+  (SHA-256 d547484c5f86b6e5382f15f6e4721464ad8c353b909d9ec262066acbfc36440d)
+  https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-12-06-2a106158fb
+- mpv source at the same commit:
+  https://github.com/mpv-player/mpv/tree/2a106158fb
+- Build recipe (every library, version and configure flag):
+  https://github.com/zhongfly/mpv-winbuild and the mpv-winbuild-cmake project
+  it builds with.
+
+Replacing the library
+---------------------
+You may replace libmpv-2.dll with any other libmpv with client API 2.x
+(libmpv-2.dll) for 64-bit Windows: close the player, put your libmpv-2.dll in place of
+this one (same file name, same folder) and start the player again. The
+IDVD_LIBMPV environment variable can point the player at a library elsewhere.

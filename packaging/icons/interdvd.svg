@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- InterDVD icon: a disc on the dark surface with the accent play mark. -->
+  <rect width="256" height="256" rx="56" fill="#16171a"/>
+  <circle cx="128" cy="128" r="92" fill="#2b2e34"/>
+  <circle cx="128" cy="128" r="92" fill="none" stroke="#9a9ea6" stroke-width="4"/>
+  <circle cx="128" cy="128" r="22" fill="#0b0c0e" stroke="#9a9ea6" stroke-width="4"/>
+  <path d="M112 84 L176 128 L112 172 Z" fill="#3d8bff"/>
+</svg>

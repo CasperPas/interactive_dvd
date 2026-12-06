@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Compiles an LGPL libmpv for macOS or Linux (the Windows DLL is downloaded by
+# tools/fetch-libmpv.ps1 instead): FFmpeg configured without --enable-gpl and
+# --enable-nonfree, libplacebo, and mpv configured with -Dgpl=false -Dlibmpv=true.
+# Every source is pinned by version and SHA-256. The result is a shared library
+# (libmpv.2.dylib / libmpv.so.2) plus the FFmpeg and libplacebo shared libraries it
+# needs, installed into PREFIX; the packaging scripts copy them next to the programs.
+#
+# Status: written and statically checked (shellcheck) on Windows; not yet run on a
+# Mac or a Linux machine. The release workflow runs it.
+#
+# Usage: tools/make-lgpl-libmpv.sh PREFIX
+# Needs: a C compiler, meson, ninja, nasm, pkg-config, python3 with jinja2 (libplacebo),
+# curl, git, plus libass and its font libraries (Homebrew: libass; apt: libass-dev).
+# FFmpeg is configured with --enable-version3 so that, like the Windows build, it is
+# LGPL 3; the notice files shipped with the packages say so.
+
+set -euo pipefail
+
+PREFIX=${1:?usage: make-lgpl-libmpv.sh PREFIX}
+mkdir -p "$PREFIX"
+PREFIX=$(cd "$PREFIX" && pwd)
+WORK=${IDVD_LIBMPV_WORK:-"$PREFIX/../libmpv-src"}
+mkdir -p "$WORK"
+WORK=$(cd "$WORK" && pwd)
+JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+
+FFMPEG_VERSION=7.1.1
+FFMPEG_SHA256=733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
+MPV_VERSION=0.42.0
+MPV_SHA256=bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd
+# mpv 0.42 needs libplacebo >= 7.387.0
+LIBPLACEBO_VERSION=v7.387.0
+
+export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+
+fetch() { # url sha256 file
+    local url=$1 sum=$2 file=$WORK/$3
+    [ -f "$file" ] || curl -fsSL --retry 3 -o "$file" "$url"
+    if command -v sha256sum >/dev/null; then
+        echo "$sum  $file" | sha256sum -c -
+    else
+        echo "$sum  $file" | shasum -a 256 -c -
+    fi
+}
+
+echo "== FFmpeg $FFMPEG_VERSION (LGPL)"
+fetch "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz" "$FFMPEG_SHA256" ffmpeg.tar.xz
+rm -rf "$WORK/ffmpeg" && mkdir "$WORK/ffmpeg"
+tar -xJf "$WORK/ffmpeg.tar.xz" -C "$WORK/ffmpeg" --strip-components=1
+platform_flags=()
+if [ "$(uname)" = Darwin ]; then
+    platform_flags=(--enable-videotoolbox --enable-audiotoolbox)
+fi
+(
+    cd "$WORK/ffmpeg"
+    ./configure --prefix="$PREFIX" --enable-shared --disable-static \
+        --enable-version3 --disable-programs --disable-doc --disable-debug \
+        --disable-autodetect --enable-zlib ${platform_flags[@]+"${platform_flags[@]}"}
+    # Refuse a GPL or non-free configuration.
+    if grep -E '^#define CONFIG_(GPL|NONFREE) 1' config.h; then
+        echo "FFmpeg configured as GPL or non-free; refusing" >&2
+        exit 1
+    fi
+    make -j"$JOBS"
+    make install
+)
+
+echo "== libplacebo $LIBPLACEBO_VERSION"
+rm -rf "$WORK/libplacebo"
+git clone --depth 1 --branch "$LIBPLACEBO_VERSION" --recurse-submodules --shallow-submodules \
+    https://code.videolan.org/videolan/libplacebo.git "$WORK/libplacebo"
+(
+    cd "$WORK/libplacebo"
+    meson setup out --prefix="$PREFIX" --libdir=lib --buildtype=release \
+        -Dvulkan=disabled -Dshaderc=disabled -Dglslang=disabled -Dlcms=disabled \
+        -Dd3d11=disabled -Ddemos=false -Dtests=false
+    meson install -C out
+)
+
+echo "== mpv $MPV_VERSION (libmpv, -Dgpl=false)"
+fetch "https://github.com/mpv-player/mpv/archive/refs/tags/v$MPV_VERSION.tar.gz" "$MPV_SHA256" mpv.tar.gz
+rm -rf "$WORK/mpv" && mkdir "$WORK/mpv"
+tar -xzf "$WORK/mpv.tar.gz" -C "$WORK/mpv" --strip-components=1
+(
+    cd "$WORK/mpv"
+    meson setup out --prefix="$PREFIX" --libdir=lib --buildtype=release \
+        -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dtests=false \
+        -Dmanpage-build=disabled -Dlua=disabled -Djavascript=disabled
+    meson install -C out
+)
+
+case "$(uname)" in
+    Darwin) lib="$PREFIX/lib/libmpv.2.dylib" ;;
+    *) lib="$PREFIX/lib/libmpv.so.2" ;;
+esac
+[ -e "$lib" ] || { echo "libmpv not produced at $lib" >&2; exit 1; }
+# mpv prints its configuration into the library; check -Dgpl=false is there.
+if ! grep -q -- '-Dgpl=false' <<<"$(strings "$lib")"; then
+    echo "warning: -Dgpl=false not found in $lib strings" >&2
+fi
+echo "libmpv: $lib"

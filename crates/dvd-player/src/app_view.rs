@@ -1,26 +1,42 @@
-//! Drawing one frame (video, button overlay, HUD) and turning window
-//! input (keys, pointer, dropped files) into player commands.
+//! Drawing one frame: video, button overlay, the title bar and the
+//! floating controller, with their fade.
 
-use eframe::egui::{self, Rect, Sense};
+use std::time::Instant;
 
-use crate::app::PlayerApp;
+use dvd_ui_theme::{colour, motion};
+use eframe::egui::{self, Id, Popup, Rect};
+
+use crate::app::{PlayerApp, file_name};
 use crate::gl_context;
-use crate::input::pointer::{on_click, on_hover};
-use crate::input::{KeyContext, command_for_key};
 use crate::overlay::button_overlay;
 use crate::overlay::video_rect::{VideoRect, display_aspect};
+use crate::plog;
 use crate::session::Session;
-use crate::ui::minimal_hud::{self, HudModel};
+use crate::ui::osc_fade::{FadeChange, Holds};
+use crate::ui::osc_pill::{self, OscModel};
+use crate::ui::seek_bar::SeekBarModel;
+use crate::ui::track_menus::TrackMenus;
+use crate::ui::window_chrome::{self, ChromeModel, TITLEBAR_HEIGHT};
 
 impl PlayerApp {
-    /// Draws the frame in order: mpv video, button overlay, HUD.
+    /// Draws the frame in order: mpv video, button overlay, title bar, pill.
     pub(crate) fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let area = ui.max_rect();
+        let now = Instant::now();
         self.last_area = Some(area);
-        ui.painter().rect_filled(area, 0.0, egui::Color32::BLACK);
-        ui.painter().add(gl_context::video_paint_callback(area));
+        self.targets.clear();
+        let (maximized, fullscreen) = ctx.input(|i| {
+            let v = i.viewport();
+            (
+                v.maximized.unwrap_or(false),
+                v.fullscreen.unwrap_or(self.fullscreen),
+            )
+        });
+        (self.maximized, self.fullscreen) = (maximized, fullscreen);
 
+        ui.painter().rect_filled(area, 0.0, colour::VIDEO_BACKDROP);
+        ui.painter().add(gl_context::video_paint_callback(area));
         let video = self.session.as_ref().and_then(|s| video_rect(s, area));
         if let (Some(session), Some(video)) = (&self.session, &video)
             && let Some(view) = session.overlay_view()
@@ -29,138 +45,114 @@ impl PlayerApp {
             button_overlay::paint(ui.painter(), &mut self.textures, video, &layers);
         }
 
-        let dropped: Vec<std::path::PathBuf> = ui.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .collect()
+        let mut model = self.osc_model();
+        let pill = osc_pill::pill_rect(area, &model);
+        let mut commands = self.handle_input(ui, area, video, pill, now);
+
+        // Fade: activity was noted by the input handling above.
+        let over_controls = ctx.pointer_hover_pos().is_some_and(|p| {
+            pill.contains(p) || (p.y < area.top() + TITLEBAR_HEIGHT && area.contains(p))
         });
-        if let Some(path) = dropped.into_iter().next() {
-            self.open(&ctx, &path);
-        }
-        self.handle_keys(ui);
-        self.handle_pointer(ui, area, video);
-
-        if self.hud_visible {
-            let model = self.hud_model();
-            for command in minimal_hud::show(ui, &model) {
-                self.command(&ctx, command);
+        let holds = Holds {
+            pointer_over_controls: self.fade.visible() && over_controls,
+            menu_open: Popup::is_any_open(&ctx),
+            no_file: self.session.is_none(),
+        };
+        match self.fade.update(now, holds) {
+            Some(FadeChange::Shown) => plog!("osc", "shown"),
+            Some(FadeChange::Hidden(idle)) => {
+                plog!(
+                    "osc",
+                    "hidden after {:.2} s without input",
+                    idle.as_secs_f64()
+                )
             }
+            None => {}
         }
-    }
-
-    fn handle_keys(&mut self, ui: &egui::Ui) {
-        let keys: Vec<egui::Key> = ui.input(|i| {
-            i.events
-                .iter()
-                .filter_map(|e| match e {
-                    egui::Event::Key {
-                        key, pressed: true, ..
-                    } => Some(*key),
-                    _ => None,
-                })
-                .collect()
-        });
-        let rt = self.session.as_ref().and_then(Session::runtime);
-        let ctx = KeyContext {
-            interactive: rt.is_some(),
-            buttons_shown: rt.is_some_and(|r| r.overlay().set.is_some()),
-        };
-        for key in keys {
-            if let Some(command) = command_for_key(key, ctx) {
-                self.command(ui.ctx(), command);
-            }
+        if let Some(deadline) = self.fade.next_deadline(holds) {
+            ctx.request_repaint_after(deadline.saturating_duration_since(now));
         }
-    }
+        let shown = self.fade.visible() && self.hud_visible;
+        model.opacity = ctx.animate_bool_with_time(Id::unique("osc_fade"), shown, motion::FADE);
 
-    /// Hover selects, click activates the button under the pointer.
-    fn handle_pointer(&mut self, ui: &mut egui::Ui, area: Rect, video: Option<VideoRect>) {
-        let response = ui.interact(area, ui.scope_id().with("video"), Sense::click());
-        let Some(pos) = response.hover_pos() else {
-            return;
+        let chrome = ChromeModel {
+            title: self
+                .session
+                .as_ref()
+                .map_or_else(|| "InterDVD Player".to_owned(), |s| file_name(&s.path)),
+            opacity: model.opacity,
+            maximized,
+            fullscreen,
         };
-        let clicked = response.clicked();
-        if let Some(video) = video {
-            self.pointer_at(video, pos.x, pos.y, clicked);
-        }
-    }
-
-    fn pointer_at(&mut self, video: VideoRect, x: f32, y: f32, click: bool) {
-        let Some(session) = &mut self.session else {
-            return;
-        };
-        let Some(view) = session.overlay_view() else {
-            return;
-        };
-        let action = if click {
-            on_click(view.set, &video, x, y)
-        } else {
-            on_hover(view.set, view.selected, &video, x, y)
-        };
-        if let Some(action) = action {
-            session.pointer(action, &self.mpv);
-        }
-    }
-
-    /// Script pointer input at video storage pixel `(sx, sy)`: mapped to the
-    /// window first, then handled like real pointer input.
-    pub(crate) fn scripted_pointer(&mut self, sx: f32, sy: f32, click: bool) {
-        let video = self
-            .session
-            .as_ref()
-            .zip(self.last_area)
-            .and_then(|(s, area)| video_rect(s, area));
-        if let Some(video) = video {
-            let (x, y) = video.to_window(sx, sy);
-            self.pointer_at(video, x, y, click);
-        }
-    }
-
-    fn hud_model(&self) -> HudModel {
-        let Some(s) = &self.session else {
-            return HudModel {
-                title: "Press O or drop a file to open it.".to_owned(),
-                ..HudModel::default()
-            };
-        };
-        let title = format!(
-            "{} ({:.0} ms detection)",
-            s.path.display(),
-            s.detection_time.as_secs_f64() * 1000.0
+        window_chrome::show(
+            ui,
+            area,
+            self.chrome,
+            &chrome,
+            &mut self.targets,
+            &mut commands,
         );
-        match s.runtime() {
+        commands.extend(osc_pill::show(
+            &ctx,
+            area,
+            &model,
+            &self.backdrop,
+            &mut self.targets,
+        ));
+        for command in commands {
+            plog!("ui", "{command:?}");
+            self.command(&ctx, command);
+        }
+    }
+
+    /// What the controls show for the open file.
+    fn osc_model(&self) -> OscModel {
+        let audio = self.settings.live;
+        let base = OscModel {
+            volume: audio.volume,
+            muted: audio.muted,
+            fullscreen: self.fullscreen,
+            ..OscModel::default()
+        };
+        let Some(s) = &self.session else {
+            return base;
+        };
+        let (interactive, seek) = match s.runtime() {
             Some(rt) => {
-                let st = rt.status();
-                let still = st.still.map_or(String::new(), |t| format!(" still {t}"));
-                let cell_time = st.cell_time.map_or("-".to_owned(), |t| format!("{t:.3}"));
-                HudModel {
-                    title,
-                    paused: s.paused,
-                    position: st.pgc_position,
-                    seekable: rt.overlay().set.is_none() && st.still.is_none(),
-                    status: Some(format!(
-                        "{} t={cell_time}{still}{}",
-                        st.location,
-                        if st.stopped { " stopped" } else { "" }
-                    )),
-                    notice: s.notice.clone(),
-                }
+                let (position, length) = rt.pgc_position().unwrap_or((0.0, 0.0));
+                let seek = SeekBarModel {
+                    position,
+                    length,
+                    enabled: rt.seek_allowed(),
+                    chapters: rt.chapter_marks(),
+                };
+                (true, seek)
             }
-            None => HudModel {
-                title,
-                paused: s.paused,
-                position: s.time_pos.zip(s.duration),
-                seekable: true,
-                status: None,
-                notice: s.notice.clone(),
-            },
+            None => {
+                let length = s.duration.unwrap_or(0.0);
+                let seek = SeekBarModel {
+                    position: s.time_pos.unwrap_or(0.0),
+                    length,
+                    enabled: length > 0.0,
+                    chapters: s.chapters.iter().copied().filter(|&c| c > 0.0).collect(),
+                };
+                (false, seek)
+            }
+        };
+        OscModel {
+            has_file: true,
+            interactive,
+            paused: s.paused,
+            seek,
+            menus: TrackMenus::for_session(s),
+            notice: s.notice.clone(),
+            ..base
         }
     }
 }
 
 /// Where mpv draws the video of `session` inside `area`.
-fn video_rect(session: &Session, area: Rect) -> Option<VideoRect> {
+pub(crate) fn video_rect(session: &Session, area: Rect) -> Option<VideoRect> {
     let manifest_video = session.runtime().and_then(|rt| rt.manifest().video.clone());
     let storage = manifest_video.as_ref().map_or([720, 480], |v| v.storage);
     let (w, h) = session.display_size;

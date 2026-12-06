@@ -9,14 +9,18 @@ and plays that file back with those menus.
 
 The same `.mkv` also plays as a plain, menu-first video in VLC, mpv or Plex.
 
-Design and architecture: [docs/system-architecture.md](docs/system-architecture.md). File format:
-[docs/manifest-format.md](docs/manifest-format.md).
+Using the packages: [docs/user-guide.md](docs/user-guide.md). Design and architecture:
+[docs/system-architecture.md](docs/system-architecture.md). File format:
+[docs/manifest-format.md](docs/manifest-format.md). Look and feel:
+[docs/design-guidelines.md](docs/design-guidelines.md). Making packages:
+[docs/deployment-guide.md](docs/deployment-guide.md).
 
 ## Status
 
 Early development. `dvd-packer-cli pack` and the `dvd-packer-gui` window convert a disc into one
-interactive `.mkv`; `dvd-player` plays it with its menus (minimal on-screen controls for now).
-Windows and macOS are the verified platforms. Linux builds are produced but not verified.
+interactive `.mkv`; `dvd-player` plays it with its menus behind floating on-screen controls in a
+chromeless window. Packages: Windows `.zip` and `.msi` (made and run on Windows 11); macOS universal
+`.dmg` and Linux `.AppImage` scripts and a release workflow exist but have not run yet (unverified).
 
 ## Non-goals
 
@@ -198,17 +202,25 @@ a notice. Open files with `O`, the Open button, or by dropping them on the windo
 | PageDown or N / PageUp or P | next / previous chapter | same |
 | A / S / G | cycle audio / subtitles / angle | audio / subtitles |
 | O, F, H, Q | open, fullscreen, show/hide controls, quit | same |
+| Wheel / trackpad | vertical: volume; sideways or Shift: scrub 5 s per step (locked during menus) | same |
 
 Seeking stays inside the current PGC and is refused over menus, in stills and where the disc forbids it.
+The on-screen controls (Root Menu, Title Menu, Audio, Subtitles, Angle for DVD files; transport, volume,
+seek bar with chapter marks, fullscreen) fade after 2.5 s without input. Dropping a subtitle file on a
+plain file adds it; any other dropped file is opened. Volume and mute are remembered
+(`IDVD_PLAYER_SETTINGS` overrides the settings file).
 
 libmpv is found through `--libmpv <PATH>`, `IDVD_LIBMPV`, the executable's folder, then
-`third_party/libmpv/`. Other options (`dvd-player --help`): `--mute`, `--no-hud`, `--seed`, and the
-verification options below.
+`third_party/libmpv/`. Other options (`dvd-player --help`): `--mute` (this run only), `--no-hud`,
+`--native-frame` (system window frame), `--backdrop auto|blur|flat` (controls' background), `--seed`,
+and the verification options below.
 
 Verification: `--script <FILE|DIR>` runs player scripts: the `trace` scenario steps (`start`,
 `wait-buttons`, `activate`, ...) against real playback, plus `sleep`, `key`, `hover`, `click`,
 `hover-button`, `click-button`, `seek`, `capture` (window), `screenshot` (decoded frame), `play-cell`
-(play a timeline unit's tail and stop at its end), `log` and `quit` (reference: `dvd_player::script`).
+(play a timeline unit's tail and stop at its end), `pointer`, `click-control <name>` (a real click on a
+named on-screen control), `scroll`, `drop`, `measure-frames`, `backdrop`, `log` and `quit` (reference:
+`dvd_player::script`).
 `--trace <DIR>` writes the same JSONL traces as `dvd-packer-cli trace`, `--capture-dir <DIR>` receives
 images, `--capture-cell-ends` screenshots the held frame at every cell end, `--exit-after-script` closes
 the window when done.

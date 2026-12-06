@@ -1,0 +1,38 @@
+libmpv in this package
+======================
+
+InterDVD Player plays video through libmpv, shipped as a separate shared
+library (libmpv.2.dylib in "InterDVD Player.app/Contents/Frameworks" on macOS,
+libmpv.so.2 in usr/lib of the AppImage on Linux) together with the FFmpeg and
+libplacebo libraries it uses. They are not part of InterDVD and are not
+covered by InterDVD's Apache-2.0 licence.
+
+Licence
+-------
+- mpv 0.42.0 (libmpv), configured with -Dgpl=false: GNU LGPL 2.1 or later,
+  text in LGPL-2.1.txt.
+- FFmpeg 7.1.1, configured without --enable-gpl and --enable-nonfree and with
+  --enable-version3: GNU LGPL 3 or later, text in LGPL-3.0.txt (and
+  GPL-3.0.txt, which LGPL 3 incorporates).
+- libplacebo v7.387.0: GNU LGPL 2.1 or later.
+- Other libraries these link to and the packaging scripts copy alongside
+  (for example libass, FreeType, HarfBuzz, FriBidi from Homebrew on macOS or
+  the build system on Linux) keep their own licences; their files carry
+  their names.
+
+Source
+------
+All of them were compiled from the official release sources by
+tools/make-lgpl-libmpv.sh in the InterDVD repository, which names each
+download and its SHA-256:
+- https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
+- https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz
+- https://code.videolan.org/videolan/libplacebo (tag v7.387.0)
+
+Replacing the library
+---------------------
+You may replace libmpv with your own libmpv (client API 2.x): replace the
+file named above, or set the IDVD_LIBMPV environment variable to its path
+before starting the player. On macOS, changing a file inside the app bundle
+breaks its signature; re-sign it with `codesign --force --deep -s - "InterDVD
+Player.app"` or use IDVD_LIBMPV instead.

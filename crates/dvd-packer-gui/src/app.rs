@@ -25,6 +25,7 @@ pub struct PackerApp {
 
 impl PackerApp {
     pub fn new(ctx: &egui::Context, automation: Option<Automation>) -> Self {
+        dvd_ui_theme::apply(ctx);
         let settings_path = settings_store::settings_path();
         let settings = settings_path
             .as_deref()

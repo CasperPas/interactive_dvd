@@ -3,15 +3,19 @@
 //! `dvd_core::trace` format, window captures and video screenshots.
 //! Step reference: [`script_step`].
 
+pub mod input_injection;
+mod script_nav_waits;
 pub mod script_runner;
 pub mod script_step;
 mod script_step_exec;
+mod script_step_state;
 
 use std::path::{Path, PathBuf};
 
+pub use input_injection::{Completion, InputInjector, ScriptInput};
 pub use script_runner::ScriptRunner;
 pub use script_step::{Script, ScriptStep, parse_script};
-pub use script_step_exec::ScriptOutput;
+pub use script_step_state::ScriptOutput;
 
 /// Reads script files; a folder contributes its `*.txt` files, sorted.
 pub fn load_scripts(paths: &[PathBuf]) -> Result<Vec<Script>, String> {

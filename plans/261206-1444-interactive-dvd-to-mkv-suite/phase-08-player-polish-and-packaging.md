@@ -1,6 +1,6 @@
 ---
 title: "Phase 8: Player Polish and Packaging"
-status: todo
+status: in-progress
 priority: P2
 effort: "2w"
 dependencies: [6, 7]
@@ -20,14 +20,14 @@ for Windows, macOS and Linux.
 ## Requirements
 
 - [ ] Chromeless dark window: custom titlebar area, native traffic lights on macOS, custom caption buttons on Windows/Linux, window drag and resize
-- [ ] Floating translucent pill controller: play/pause, seek bar with chapter marks, time, volume, fullscreen; fades after 2.5 s of pointer inactivity
-- [ ] DVD controls in the pill when an interactive file is open: Root Menu, Title Menu, Prev/Next Chapter, Audio, Subtitles, Angle
-- [ ] Blurred-video backdrop behind the pill (shader pass over the rendered frame)
-- [ ] Scroll/trackpad: volume and scrubbing; scrubbing locked while a menu is active
-- [ ] Plain-file mode complete: track menus, chapters, subtitles, drag-and-drop, remembered volume
+- [x] Floating translucent pill controller: play/pause, seek bar with chapter marks, time, volume, fullscreen; fades after 2.5 s of pointer inactivity
+- [x] DVD controls in the pill when an interactive file is open: Root Menu, Title Menu, Prev/Next Chapter, Audio, Subtitles, Angle
+- [x] Blurred-video backdrop behind the pill (shader pass over the rendered frame)
+- [x] Scroll/trackpad: volume and scrubbing; scrubbing locked while a menu is active
+- [x] Plain-file mode complete: track menus, chapters, subtitles, drag-and-drop, remembered volume
 - [ ] Packages: Windows `.zip` and `.msi`, macOS universal `.dmg`, Linux `.AppImage`; each bundles an LGPL libmpv as a replaceable shared library and does not bundle ffmpeg
-- [ ] Licence notices: own licences, third-party crate notices, libmpv LGPL text and source pointer
-- [ ] User docs: install, ffmpeg requirement, packing, playing, known limits
+- [x] Licence notices: own licences, third-party crate notices, libmpv LGPL text and source pointer
+- [x] User docs: install, ffmpeg requirement, packing, playing, known limits
 
 ## Architecture
 
@@ -69,15 +69,26 @@ docs/
 
 ## Todo
 
-- [ ] Theme and design guidelines
+- [x] Theme and design guidelines
 - [ ] Window chrome on three OSes
-- [ ] OSC pill, seek bar, DVD controls
-- [ ] Track menus, gestures, plain-file mode
-- [ ] Backdrop blur with fallback
+- [x] OSC pill, seek bar, DVD controls
+- [x] Track menus, gestures, plain-file mode
+- [x] Backdrop blur with fallback
 - [ ] LGPL libmpv per OS
 - [ ] Packages and release pipeline
-- [ ] Notices and user docs
+- [x] Notices and user docs
 - [ ] Final acceptance on packaged builds
+
+## Progress Notes
+
+- Theme lives in its own crate `crates/dvd-ui-theme` (shared by both windows) instead of
+  `dvd-player/src/ui/theme.rs`; the GL blur pass lives in `dvd-mpv-sys` (the only `unsafe` crate), the
+  player's `ui/backdrop_blur.rs` drives it.
+- Windows `.zip` and `.msi` made and run from an unpacked copy (player on a packed file, packer window,
+  CLI inspect/pack/trace). macOS `.dmg` and Linux `.AppImage` scripts, `tools/make-lgpl-libmpv.sh` and
+  `.github/workflows/release.yml` are written and statically checked only (shellcheck, actionlint).
+- Open: window chrome by hand on each OS, macOS/Linux packages run, clean-machine/VM run, multi-angle
+  disc, a person's eye pass. See backlog "Player polish and packaging".
 
 ## Success Criteria
 
