@@ -1,0 +1,29 @@
+# cargo-deny configuration. Gate: `cargo deny check licenses`.
+# Schema reference: https://embarkstudios.github.io/cargo-deny/checks/licenses/cfg.html
+#
+# Only the licences listed below are accepted. Anything else, including every
+# GPL, LGPL and AGPL variant, fails the check. cargo-deny does not expand
+# wildcards, so the BSD and Unicode families are listed one by one.
+
+[graph]
+targets = []
+all-features = false
+no-default-features = false
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+]
+confidence-threshold = 0.8
+exceptions = []
+
+[licenses.private]
+ignore = false
+registries = []

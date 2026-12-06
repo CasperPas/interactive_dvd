@@ -1,0 +1,11 @@
+[package]
+name = "dvd-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "InterDVD: dvd-player binary"
+
+[lints]
+workspace = true

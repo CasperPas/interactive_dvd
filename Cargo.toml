@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/dvd-core",
+    "crates/dvd-parser",
+    "crates/dvd-spu",
+    "crates/dvd-transcode",
+    "crates/dvd-packer-cli",
+    "crates/dvd-packer-gui",
+    "crates/dvd-player",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+authors = ["Le Tuan Linh"]
+repository = "https://github.com/CasperPas/interactive_dvd"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

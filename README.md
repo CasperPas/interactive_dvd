@@ -1,0 +1,77 @@
+# InterDVD
+
+InterDVD turns a DVD-Video disc into a single Matroska file that keeps the disc's menus working,
+and plays that file back with those menus.
+
+- **`dvd-packer`** (CLI and GUI) reads a decrypted `VIDEO_TS` folder or ISO image and writes one `.mkv`
+  with transcoded video, all audio and subtitle streams, and the navigation data for the menus.
+- **`dvd-player`** plays that `.mkv` with working menus. Ordinary files play as a plain media player.
+
+The same `.mkv` also plays as a plain, menu-first video in VLC, mpv or Plex.
+
+Design and architecture: [docs/system-architecture.md](docs/system-architecture.md).
+
+## Status
+
+Early development. The workspace builds, but the packer and player do not yet convert or play discs.
+Windows and macOS are the verified platforms. Linux builds are produced but not verified.
+
+## Non-goals
+
+- No decryption. Discs must already be decrypted (for example, a `VIDEO_TS` folder or ISO you have
+  already processed). InterDVD does not break CSS or any other protection.
+- No DVD-Audio, DVD-ROM extras, closed captions or karaoke extensions.
+- No seamless mid-cell angle switching. Angle switching is a seek.
+
+## Requirements
+
+- Rust toolchain with edition 2024 support (`rustup`, current stable).
+- **ffmpeg** on `PATH`, installed by you. InterDVD runs it as a subprocess and does not bundle it.
+  Any build that includes the `dvdsub` decoder and the Matroska muxer works.
+- **libmpv** for `dvd-player`. InterDVD links libmpv dynamically and needs an LGPL build (built with
+  `-Dgpl=false`). Prebuilt GPL builds are not suitable.
+
+## Build
+
+```sh
+cargo build --workspace
+cargo test --workspace
+```
+
+Optional corpus test: point `IDVD_CORPUS` at a directory whose entries are discs (folders holding
+`VIDEO_TS`, or `.iso` images). The test is skipped when the variable is unset.
+
+```sh
+IDVD_CORPUS=/path/to/discs cargo test -p dvd-parser --test corpus_consistency
+```
+
+## Inspect a disc
+
+`inspect` reads a `VIDEO_TS` folder, a folder containing one, or an ISO 9660 image (UDF-only images
+are rejected) and prints its structure: titles, chapters, PGCs, cells, streams and menus.
+
+```sh
+cargo run -p dvd-packer-cli -- inspect /path/to/VIDEO_TS
+cargo run -p dvd-packer-cli -- inspect /path/to/disc.iso --json > disc.json
+```
+
+`--json` dumps every parsed table, with navigation commands kept as raw 16-digit hex.
+If an `.IFO` file is missing or damaged, its `.BUP` backup is used and a warning is printed.
+
+Licence gate (must pass before any release):
+
+```sh
+cargo install cargo-deny --locked
+cargo deny check licenses
+```
+
+## Licence
+
+InterDVD's own code is licensed under the [Apache licence, version 2.0](LICENSE).
+Copyright 2026 Le Tuan Linh (see [NOTICE](NOTICE)).
+
+Third-party components:
+
+- libmpv is used under the LGPL. Ship or allow replacement of the shared library as the LGPL requires.
+- ffmpeg is a separate program run by the user. Its licence does not apply to InterDVD's code.
+- Rust crates linked into the binaries must be permissive. `deny.toml` enforces this.

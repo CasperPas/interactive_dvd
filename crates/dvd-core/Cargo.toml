@@ -1,0 +1,11 @@
+[package]
+name = "dvd-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "InterDVD: dvd-core library"
+
+[lints]
+workspace = true
