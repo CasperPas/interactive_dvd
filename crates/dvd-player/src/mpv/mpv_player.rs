@@ -1,0 +1,149 @@
+//! The mpv core as this player configures and drives it.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use dvd_mpv_sys::{Mpv, MpvError, MpvLibrary};
+
+use crate::plog;
+
+/// A configured mpv core (rendering through the libmpv render API).
+#[derive(Debug, Clone)]
+pub struct MpvPlayer {
+    mpv: Arc<Mpv>,
+}
+
+impl MpvPlayer {
+    /// Creates and initialises the core. `wakeup` runs on an mpv thread
+    /// whenever events are queued; it must only schedule event processing.
+    pub fn new(
+        lib: Arc<MpvLibrary>,
+        mute: bool,
+        wakeup: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, MpvError> {
+        let mpv = Mpv::create(lib)?;
+        let options = [
+            ("vo", "libmpv"),
+            ("config", "no"),
+            ("load-scripts", "no"),
+            ("ytdl", "no"),
+            ("osc", "no"),
+            ("input-default-bindings", "no"),
+            ("input-vo-keyboard", "no"),
+            ("idle", "yes"),
+            // Exact cell stops: hold the last frame at `end`, decode exactly
+            // to seek targets.
+            ("keep-open", "yes"),
+            // Holding the frame at `end` must not pause: pause belongs to the
+            // user, and a cell started just as the previous one hit `end`
+            // would otherwise stay paused after its seek.
+            ("keep-open-pause", "no"),
+            ("hr-seek", "yes"),
+            ("hwdec", "auto-safe"),
+            ("screenshot-format", "png"),
+            ("mute", if mute { "yes" } else { "no" }),
+        ];
+        for (name, value) in options {
+            mpv.set_option(name, value)?;
+        }
+        mpv.initialize()?;
+        mpv.set_wakeup_callback(wakeup)?;
+        mpv.request_log_messages("warn")?;
+        Ok(Self { mpv: Arc::new(mpv) })
+    }
+
+    pub fn core(&self) -> &Arc<Mpv> {
+        &self.mpv
+    }
+
+    /// Logs a failed call instead of failing the caller: playback control
+    /// errors are reported, not fatal.
+    fn report(what: &str, result: Result<(), MpvError>) {
+        if let Err(e) = result {
+            plog!("mpv", "{what} failed: {e}");
+        }
+    }
+
+    /// Loads `path` replacing the current file; `paused` keeps it paused.
+    pub fn load(&self, path: &Path, paused: bool) {
+        Self::report("pause", self.mpv.set_property_flag("pause", paused));
+        Self::report("end", self.mpv.set_property_string("end", "none"));
+        // Track choices of a previous (interactive) file persist as options.
+        for kind in ["vid", "aid", "sid"] {
+            Self::report(kind, self.mpv.set_property_string(kind, "auto"));
+        }
+        self.set_forced_subs_only(false);
+        let target = path.to_string_lossy();
+        Self::report(
+            "loadfile",
+            self.mpv.command(&["loadfile", &target, "replace"]),
+        );
+    }
+
+    /// Exact seek to `seconds` on the file timeline.
+    pub fn seek_exact(&self, seconds: f64) {
+        let t = format!("{seconds:.6}");
+        Self::report("seek", self.mpv.command(&["seek", &t, "absolute+exact"]));
+    }
+
+    /// Sets where playback stops (`None`: the file end).
+    pub fn set_end(&self, seconds: Option<f64>) {
+        let value = seconds.map_or_else(|| "none".to_owned(), |s| format!("{s:.6}"));
+        Self::report("end", self.mpv.set_property_string("end", &value));
+    }
+
+    pub fn set_pause(&self, paused: bool) {
+        Self::report("pause", self.mpv.set_property_flag("pause", paused));
+    }
+
+    pub fn paused(&self) -> bool {
+        self.mpv.get_property_flag("pause").unwrap_or(true)
+    }
+
+    pub fn eof_reached(&self) -> bool {
+        self.mpv.get_property_flag("eof-reached").unwrap_or(false)
+    }
+
+    pub fn time_pos(&self) -> Option<f64> {
+        self.mpv.get_property_double("time-pos").ok()
+    }
+
+    /// Selects track `id` of `kind` (`vid`, `aid`, `sid`); `None` disables it.
+    pub fn set_track(&self, kind: &str, id: Option<i64>) {
+        let value = id.map_or_else(|| "no".to_owned(), |i| i.to_string());
+        Self::report(kind, self.mpv.set_property_string(kind, &value));
+    }
+
+    /// Shows only forced subtitle events when `forced_only`.
+    pub fn set_forced_subs_only(&self, forced_only: bool) {
+        Self::report(
+            "forced subs",
+            self.mpv
+                .set_property_flag("sub-forced-events-only", forced_only),
+        );
+    }
+
+    /// Runs an mpv input command (plain playback keys: chapters, cycling).
+    pub fn command(&self, args: &[&str]) {
+        Self::report(
+            args.first().copied().unwrap_or("command"),
+            self.mpv.command(args),
+        );
+    }
+
+    /// Writes the current decoded video frame (no overlays) to `path`.
+    pub fn screenshot_video(&self, path: &Path) -> Result<(), MpvError> {
+        let target = path.to_string_lossy();
+        self.mpv.command(&["screenshot-to-file", &target, "video"])
+    }
+
+    /// A property as text (logs).
+    pub fn property_text(&self, name: &str) -> Option<String> {
+        self.mpv.get_property_string(name).ok()
+    }
+
+    /// The `track-list` property as JSON.
+    pub fn track_list_json(&self) -> Option<String> {
+        self.mpv.get_property_string("track-list").ok()
+    }
+}

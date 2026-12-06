@@ -45,13 +45,15 @@ The same `.mkv` also plays as a plain, menu-first, disc-order video in VLC, mpv 
 | Own crates | n/a | Apache-2.0 |
 | ffmpeg (any build, including x265) | subprocess, user-installed | none (separate program) |
 | libmpv | dynamic link, LGPL build (`-Dgpl=false`) | LGPL obligations: ship or allow replacement of the shared library |
-| libmpv headers (`client.h`, `render.h`, `render_gl.h`) | own `bindgen` FFI in `dvd-player` | ISC; keep the notice |
+| libmpv headers (`client.h`, `render.h`, `render_gl.h`) | own `bindgen` FFI in `dvd-mpv-sys` | ISC; keep the notice |
 | libdvdnav and libdvdread | dev-only trace oracle, never shipped | none |
 | Rust crates | linked | must be permissive; enforced by `cargo deny` (`deny.toml`) |
 
 Common prebuilt Windows libmpv binaries are GPL builds. The Windows LGPL build is the prebuilt
 `mpv-dev-lgpl-x86_64` archive from zhongfly/mpv-winbuild (built with `-Dgpl=false -Dcplayer=false`).
-The `libmpv2` binding crate is LGPL-2.1, so it is not used; `dvd-player` has its own thin FFI.
+The `libmpv2` binding crate is LGPL-2.1, so it is not used; `dvd-mpv-sys` holds the bindgen output and loads
+the shared library at run time (`libloading`), so the workspace builds without libmpv present.
+`tools/fetch-libmpv.ps1` downloads the pinned archive (SHA-256 checked) into the git-ignored `third_party/libmpv/`.
 
 ## 3. Workspace
 
@@ -63,14 +65,15 @@ The `libmpv2` binding crate is LGPL-2.1, so it is not used; `dvd-player` has its
 | `dvd-transcode` | library | ffmpeg discovery, per-segment encode, PTS measurement, final mux |
 | `dvd-packer-cli` | binary | Headless packer; also `inspect` and `trace` subcommands |
 | `dvd-packer-gui` | binary | `eframe`/`egui` and `rfd`; HandBrake-style layout |
-| `dvd-player` | binary | winit, egui and libmpv |
+| `dvd-mpv-sys` | library | libmpv FFI (bindgen output, run-time loading); the only crate with `unsafe` |
+| `dvd-player` | binary | `eframe` (glow backend), `egui` and libmpv |
 | `tools/oracle` | dev-only | libdvdnav trace harness; not a workspace member, excluded from release builds |
 
 Packer GUI extras: ISO as input, ffmpeg path field with auto-detect status, optional upscale preset,
 angle listing in the structure inspector.
 
 Conventions: files under about 200 lines; snake_case Rust modules with descriptive names;
-`thiserror` for library errors; `anyhow` only in binaries; no `unsafe` outside the libmpv FFI boundary.
+`thiserror` for library errors; `anyhow` only in binaries; no `unsafe` outside `dvd-mpv-sys`.
 
 ## 4. Packer pipeline
 
@@ -139,8 +142,9 @@ Settled by throwaway spikes on synthetic media (evidence: `plans/reports/spike-r
   timeline. The same silence also fills gaps between two pieces of one track (other domains' segments in
   between), because a track is one concatenated file; only the gap before the first piece stays empty.
 - **libmpv licensing:** see section 2. The render API offers only OpenGL and software types.
-- **Track id mapping:** mpv's `track-list[].src-id` equals the Matroska TrackNumber; the player maps manifest
-  track numbers to mpv ids through it once at load.
+- **Track id mapping:** under mpv's own Matroska demuxer `track-list[].src-id` equals the TrackNumber. Under
+  the libavformat demuxer `src-id` is 0 and `ff-index` is the TrackEntry position, so the player also reads
+  the TrackNumbers in entry order from the file and maps through either, again whenever the list changes.
 - **Synthetic media vs. real discs:** spikes A, C and D were rerun on the first real packed disc (results in
   `plans/reports/spike-rerun-real-pack-261207.md`).
 
@@ -245,18 +249,23 @@ Rules for the model
 
 **Stack**
 
-- `winit` and `egui`. Video goes through the libmpv render API on OpenGL. The HUD, base subpicture and button
-  highlights are drawn as textures in the same GL pass.
-- Tag detection and attachment loading through a permissive Matroska/EBML crate. The `zip` crate reads
-  overlays. Everything is held in RAM.
+- `eframe` (glow backend) and `egui`. eframe owns the window and GL context; mpv renders through the libmpv
+  render API into the default framebuffer from an egui paint callback, using eframe's GL function
+  resolver. The base subpicture, button highlights and HUD are egui textures and widgets painted after
+  it in the same frame. (Raw `glutin`/`glow` would need `unsafe` in the player crate.)
+- Tag detection and attachment loading through a small own EBML reader (top-level elements before the
+  first cluster plus SeekHead targets; the payload is never read). Overlays come from `overlays.zip`
+  through an own reader for stored entries (by exact name, CRC-checked). Size caps bound the manifest,
+  the archive and decoded pixels. Everything is held in RAM.
 - The `dvd-core` VM is shared with the packer.
 
 **Runtime loop**
 
 1. Tag present: load manifest and overlays. Initialise GPRM 0..15 to 0 and SPRM to defaults.
 2. Run the first-play PGC pre-commands.
-3. Enter a PGC cell: select tracks from `tracks[domain]` and the PGC maps; seek to the cell's timeline range.
-   The angle comes from SPRM 3.
+3. Enter a PGC cell: seek exactly to the cell's timeline range, then select tracks from `tracks[domain]` and
+   the PGC maps (a track switch before the seek makes mpv's refresh seek collide with it: video decodes
+   from the wrong place until the next keyframe). The angle comes from SPRM 3.
 4. During playback: activate button sets whose `[from, to)` covers the clock. Hover and arrow keys change
    selection; click or Enter runs the button command.
 5. Cell end: still (N seconds or infinite), cell command, then next cell. After the last cell: PGC still,
@@ -267,7 +276,14 @@ Rules for the model
 - **Exact cell stop:** runtime `end` property with `keep-open=yes` (section 4 decisions).
 - **Non-adjacent cells:** a PGC whose cells are not contiguous on the timeline costs a seek between them. Accepted for v1.
 - **Angle switch:** seek to the same offset inside the other angle's timeline range.
-- **Track ids:** resolve once from `track-list` at load by `src-id` (section 4).
+- **Track ids:** resolved from `track-list` (section 4) whenever mpv updates it.
+- **Play-through:** when the VM goes straight to the cell that follows on the timeline, mpv's `end` moves to
+  that cell's stop and the cell end is the time reaching the next cell's first frame (no seek, no gap).
+- **Early video end:** menu cells often hold one video frame for the whole cell and have no audio, so mpv
+  reaches `end` right after showing it. The player holds that frame for the rest of the cell's duration
+  before the cell ends. `eof-reached` only counts after the cell's seek has completed.
+- **mpv pause:** `keep-open-pause=no`; holding the frame at `end` never changes `pause`, which only the
+  player and the user set.
 - **Scrubbing** is locked while a button set is active or while the PGC prohibits it (UOPs).
 - **Still menus:** hold the last frame; keep overlay and input live; menu audio loops by seeking.
 

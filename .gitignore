@@ -23,6 +23,9 @@ spikes/**/*.mkv
 tools/oracle/build/
 tools/oracle/vendor/
 
+# libmpv shared library fetched by tools/fetch-libmpv.ps1 (never committed)
+third_party/libmpv/
+
 # Navigation traces (disc-derived; `trace` and tools/trace-diff.py write here)
 traces/
 

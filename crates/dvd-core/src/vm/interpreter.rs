@@ -104,6 +104,8 @@ impl Interpreter {
             Event::SetAngle(n) => self.change_angle(n),
             Event::SetAudio(n) => self.change_audio(n),
             Event::SetSubpicture(n) => self.change_subpicture(n),
+            Event::ButtonSetChanged(set) => self.button_set_changed(set),
+            Event::TimeSearch { cell, offset } => self.time_search(cell, offset),
         };
         self.run(flow);
         std::mem::take(&mut self.out)

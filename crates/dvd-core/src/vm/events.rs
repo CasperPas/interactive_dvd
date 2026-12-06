@@ -33,6 +33,20 @@ pub enum Event {
     SetAudio(u8),
     /// Raw SPRM 2 value: logical stream in the low 6 bits, display flag 0x40.
     SetSubpicture(u8),
+    /// The playing cell's time entered the range of button set `n` (index
+    /// into `Manifest::button_sets`), or with `None` left the range of every
+    /// set of the cell (the highlight ended). Sent by a player runtime from
+    /// cell-relative time; ignored outside cell playback, for a set of
+    /// another cell and for the set already shown.
+    ButtonSetChanged(Option<usize>),
+    /// Time search: continue the current PGC at cell `cell` (1-based),
+    /// `offset` into it (runtime unit). The first cell of an angle block
+    /// plays the current angle's cell. Ignored in stills, with buttons on
+    /// screen and when UOP 5 (time/chapter search) is prohibited.
+    TimeSearch {
+        cell: u8,
+        offset: u32,
+    },
 }
 
 /// Arrow keys.

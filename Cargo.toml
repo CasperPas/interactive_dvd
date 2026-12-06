@@ -8,6 +8,7 @@ members = [
     "crates/dvd-packer-cli",
     "crates/dvd-packer-gui",
     "crates/dvd-player",
+    "crates/dvd-mpv-sys",
 ]
 
 [workspace.package]

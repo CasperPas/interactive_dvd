@@ -1,0 +1,23 @@
+[package]
+name = "dvd-mpv-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "InterDVD: thin libmpv FFI (loaded at run time) and its safe wrapper"
+
+# The only crate allowed to use `unsafe`: it mirrors the workspace lints except
+# `unsafe_code`, and asks for a SAFETY comment on every unsafe block.
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
+
+[dependencies]
+libloading = "0.9"
+thiserror = { workspace = true }

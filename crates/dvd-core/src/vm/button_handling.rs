@@ -23,10 +23,39 @@ impl Interpreter {
                 let sets = &self.manifest.button_sets;
                 sets[a].from.total_cmp(&sets[b].from)
             });
+        match set {
+            Some(index) => self.show_button_set(index),
+            None => {
+                self.hide_buttons();
+                Flow::Wait
+            }
+        }
+    }
+
+    /// Runtime report that the cell time entered set `set`'s range (or,
+    /// with `None`, left every range): the set is shown as on cell entry.
+    pub(super) fn button_set_changed(&mut self, set: Option<usize>) -> Flow {
+        if self.state.playback != Playback::Cell {
+            return Flow::Wait;
+        }
         let Some(index) = set else {
             self.hide_buttons();
             return Flow::Wait;
         };
+        let of_this_cell = self
+            .manifest
+            .button_sets
+            .get(index)
+            .is_some_and(|s| Some(&s.cell_ref) == self.current_cell_ref().as_ref());
+        if !of_this_cell || self.state.buttons == Some(index) {
+            return Flow::Wait;
+        }
+        self.show_button_set(index)
+    }
+
+    /// Shows set `index`: the forced-select button, else SPRM 8's button
+    /// (reset to 1 when out of range), then any forced action.
+    fn show_button_set(&mut self, index: usize) -> Flow {
         let bs = &self.manifest.button_sets[index];
         let count = bs.buttons.len();
         let mut selected = self.state.registers.button();

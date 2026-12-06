@@ -12,8 +12,11 @@ use super::state::{Domain, Playback};
 
 /// UOP bit numbers (bit `n` of the PGC's prohibited-operation mask).
 pub mod uop {
+    pub const TIME_SEARCH: u32 = 5;
     pub const PREV_PROGRAM: u32 = 6;
     pub const NEXT_PROGRAM: u32 = 7;
+    pub const FORWARD_SCAN: u32 = 8;
+    pub const BACKWARD_SCAN: u32 = 9;
     pub const TITLE_MENU: u32 = 10;
     pub const ROOT_MENU: u32 = 11;
     pub const SUBPICTURE_MENU: u32 = 12;
@@ -22,6 +25,7 @@ pub mod uop {
     pub const CHAPTER_MENU: u32 = 15;
     pub const RESUME: u32 = 16;
     pub const BUTTON: u32 = 17;
+    pub const PAUSE: u32 = 19;
     pub const AUDIO_CHANGE: u32 = 20;
     pub const SUBPICTURE_CHANGE: u32 = 21;
     pub const ANGLE_CHANGE: u32 = 22;

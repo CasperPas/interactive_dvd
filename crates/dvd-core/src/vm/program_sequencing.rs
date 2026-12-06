@@ -4,10 +4,26 @@
 
 use super::interpreter::{Flow, Interpreter};
 use super::registers::sprm;
-use super::state::Domain;
+use super::state::{Domain, Playback};
+use super::user_operations::uop;
 use crate::manifest::{BlockMode, BlockType, PlaybackMode};
 
 impl Interpreter {
+    /// Time search inside the current PGC: plays cell `cell` from `offset`.
+    pub(super) fn time_search(&mut self, cell: u8, offset: u32) -> Flow {
+        let in_range = self
+            .pgc()
+            .is_some_and(|p| cell >= 1 && usize::from(cell) <= p.cells.len());
+        let blocked = self.state.playback != Playback::Cell
+            || self.state.buttons.is_some()
+            || self.prohibited(uop::TIME_SEARCH);
+        if !in_range || blocked {
+            return Flow::Wait;
+        }
+        self.state.location.cell = cell;
+        Flow::PlayCell { offset }
+    }
+
     /// Sequential PGCs start at program 1; random/shuffle ones draw one.
     pub(super) fn first_program(&mut self, mode: PlaybackMode) -> Flow {
         match mode {

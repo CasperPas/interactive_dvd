@@ -1,6 +1,6 @@
 ---
 title: "Phase 6: Player Core"
-status: todo
+status: in-progress
 priority: P1
 effort: "2.5w"
 dependencies: [3, 5]
@@ -21,13 +21,13 @@ play without the DVD layer.
 
 ## Requirements
 
-- [ ] Open a file by argument, dialog or drag-and-drop
-- [ ] Detect `DVD_INTERACTIVE_FORMAT`, load `manifest.json` and `overlays.zip` into memory without scanning the payload
-- [ ] Reject a manifest whose major `format_version` is newer than supported, falling back to plain playback with a notice
+- [x] Open a file by argument, dialog or drag-and-drop
+- [x] Detect `DVD_INTERACTIVE_FORMAT`, load `manifest.json` and `overlays.zip` into memory without scanning the payload
+- [x] Reject a manifest whose major `format_version` is newer than supported, falling back to plain playback with a notice
 - [ ] VM runtime: first play, cell sequencing, stills, button sets by time range, commands, resume, angle and stream selection
-- [ ] Exact cell stop per spike A; no neighbouring-range frame visible
+- [x] Exact cell stop per spike A; no neighbouring-range frame visible
 - [ ] Mouse hover/click on button rects; arrows + Enter; menu keys (root, title), chapter keys, angle/audio/subtitle cycling
-- [ ] Seeking by the user is constrained to the current PGC's cells and disabled while buttons are shown or UOPs prohibit it
+- [x] Seeking by the user is constrained to the current PGC's cells and disabled while buttons are shown or UOPs prohibit it
 
 ## Architecture
 
@@ -64,6 +64,19 @@ crates/dvd-player/src/         keeps `unsafe_code = "deny"`
 ```
 
 Frame order per redraw: mpv render -> button overlay (GL quads) -> egui.
+
+As built (2026-12-07): glutin context creation and every glow call are `unsafe`, which the player
+crate denies, so `eframe` (glow backend) owns the window and GL context instead of `winit` +
+`glutin`. mpv renders from an egui paint callback into the default framebuffer through eframe's GL
+function resolver (`gl_context.rs` keeps the render context in a thread-local); overlays are egui
+textures painted after it (not raw GL quads), then the HUD. Captures use egui screenshots (window)
+and mpv `screenshot-to-file ... video` (decoded frame). Extra modules: `app_view.rs` (drawing and
+input), `session.rs` (open file, plain/interactive), `dvd/runtime_{timing,tracks,user}.rs`,
+`container/{ebml_reader,stored_zip_reader,overlay_images}.rs`, `script/` (scripted input and live
+traces), `cli_options.rs`, `player_log.rs`, `frame_capture.rs`. Findings on the corpus pack: tracks
+must switch after the cell seek (else mpv's refresh seek corrupts video until the next keyframe);
+menu cells hold one frame, so an early mpv EOF is held for the rest of the cell;
+`keep-open-pause=no`. See `docs/system-architecture.md` section 7.
 
 Spike decisions (see `plans/reports/spike-results-261206.md`)
 - Exact stop: `keep-open=yes`; per cell set the `end` property to the cell end minus 0.5 ms (real-pack rerun: exact end stopped one frame late 11/30, minus 0.5 ms exact 30/30; see `plans/reports/spike-rerun-real-pack-261207.md`), runtime change, no reload; seek
@@ -106,12 +119,12 @@ Runtime rules
 
 ## Todo
 
-- [ ] Window, GL, libmpv rendering, plain playback
-- [ ] Events and minimal HUD
-- [ ] Interactive detection and bundle load
-- [ ] Track selection, cell clock, exact stop
-- [ ] VM runtime wiring
-- [ ] Button overlay and input
+- [x] Window, GL, libmpv rendering, plain playback
+- [x] Events and minimal HUD
+- [x] Interactive detection and bundle load
+- [x] Track selection, cell clock, exact stop
+- [x] VM runtime wiring
+- [x] Button overlay and input
 - [ ] Titles, chapters, menu call/resume, stills, timer
 - [ ] Angles, streams, seek guard
 - [ ] Live trace and acceptance pass

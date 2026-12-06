@@ -15,7 +15,7 @@ Design and architecture: [docs/system-architecture.md](docs/system-architecture.
 ## Status
 
 Early development. `dvd-packer-cli pack` and the `dvd-packer-gui` window convert a disc into one
-interactive `.mkv`; the player is not written yet.
+interactive `.mkv`; `dvd-player` plays it with its menus (minimal on-screen controls for now).
 Windows and macOS are the verified platforms. Linux builds are produced but not verified.
 
 ## Non-goals
@@ -31,8 +31,10 @@ Windows and macOS are the verified platforms. Linux builds are produced but not 
 - **ffmpeg** 6 or later (or a 2023+ snapshot) on `PATH`, installed by you. InterDVD runs it as a
   subprocess and does not bundle it. It needs the concat, mpeg, Matroska and VobSub demuxers, the Matroska and
   ffmetadata muxers, and the encoder you choose (`libsvtav1`, `libx265` or a hardware HEVC/AV1 encoder).
-- **libmpv** for `dvd-player`. InterDVD links libmpv dynamically and needs an LGPL build (built with
-  `-Dgpl=false`). Prebuilt GPL builds are not suitable.
+- **libmpv** for `dvd-player`. InterDVD loads libmpv at run time and needs an LGPL build (built with
+  `-Dgpl=false`). Prebuilt GPL builds are not suitable. On Windows, `tools/fetch-libmpv.ps1` downloads
+  the pinned `mpv-dev-lgpl-x86_64` build (zhongfly/mpv-winbuild), checks its SHA-256 and unpacks it into
+  `third_party/libmpv/` (git-ignored; needs `7z` on `PATH`). The workspace builds without it.
 
 ## Build
 
@@ -172,6 +174,47 @@ person at the screen:
 
 ```sh
 IDVD_GUI_SETTINGS=/tmp/gui.json cargo run --release -p dvd-packer-gui -- --script check.txt
+```
+
+## Play a file
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/fetch-libmpv.ps1   # once, Windows
+cargo run -p dvd-player -- path/to/disc.mkv
+```
+
+An `.mkv` carrying the InterDVD tag plays with its menus; any other file (or `--plain`) plays as
+plain media. A file whose menus cannot be used (newer format, damaged attachments) plays plainly with
+a notice. Open files with `O`, the Open button, or by dropping them on the window.
+
+| Key | Interactive file | Plain file |
+|---|---|---|
+| Space | pause / play | pause / play |
+| Arrows | move the menu highlight when buttons are shown, else seek (left/right 5 s, up/down 60 s) | seek |
+| Enter, 1..9 | activate the highlight / select button n | - |
+| Mouse | hover highlights a button, click activates it | - |
+| M / T | root menu / title menu | - |
+| Backspace | resume the title from a menu | - |
+| PageDown or N / PageUp or P | next / previous chapter | same |
+| A / S / G | cycle audio / subtitles / angle | audio / subtitles |
+| O, F, H, Q | open, fullscreen, show/hide controls, quit | same |
+
+Seeking stays inside the current PGC and is refused over menus, in stills and where the disc forbids it.
+
+libmpv is found through `--libmpv <PATH>`, `IDVD_LIBMPV`, the executable's folder, then
+`third_party/libmpv/`. Other options (`dvd-player --help`): `--mute`, `--no-hud`, `--seed`, and the
+verification options below.
+
+Verification: `--script <FILE|DIR>` runs player scripts: the `trace` scenario steps (`start`,
+`wait-buttons`, `activate`, ...) against real playback, plus `sleep`, `key`, `hover`, `click`,
+`hover-button`, `click-button`, `seek`, `capture` (window), `screenshot` (decoded frame), `play-cell`
+(play a timeline unit's tail and stop at its end), `log` and `quit` (reference: `dvd_player::script`).
+`--trace <DIR>` writes the same JSONL traces as `dvd-packer-cli trace`, `--capture-dir <DIR>` receives
+images, `--capture-cell-ends` screenshots the held frame at every cell end, `--exit-after-script` closes
+the window when done.
+
+```sh
+cargo run -p dvd-player -- disc.mkv --mute --script crates/dvd-core/tests/scenarios --trace traces/live --exit-after-script
 ```
 
 ## Trace a disc

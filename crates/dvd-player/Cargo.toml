@@ -9,3 +9,18 @@ description = "InterDVD: dvd-player binary"
 
 [lints]
 workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+dvd-core = { workspace = true }
+dvd-mpv-sys = { path = "../dvd-mpv-sys" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# Window, OpenGL context and UI: eframe's glow backend owns every unsafe GL
+# call, so this crate stays free of `unsafe`. Declared here, not in the
+# workspace table.
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+png = "0.18"
+rfd = "0.18"
