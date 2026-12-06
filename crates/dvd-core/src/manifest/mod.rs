@@ -11,14 +11,24 @@
 //! [`build_navigation`] fills the navigation part from a parsed disc alone;
 //! the timeline then stays in sector units and `tracks`/`button_sets` stay
 //! empty until the packer measures and muxes the output.
+//! [`apply_structure`] applies the packer's structure options (skipped
+//! titles/PGCs, retargeted first play), [`finalize`] adds the measured
+//! timeline, track numbers, button sets and output geometry, and
+//! [`validate`] checks the result before it is written.
 
 mod build_navigation;
 mod build_navigation_pgc;
 mod button_set;
+mod finalize;
+mod first_play_target;
+mod output_video;
 mod pgc;
+mod structure_options;
 mod timeline;
 mod title;
 mod tracks;
+mod validate;
+mod validate_dry_run;
 
 use std::collections::BTreeMap;
 
@@ -26,10 +36,15 @@ use serde::{Deserialize, Serialize};
 
 pub use build_navigation::build_navigation;
 pub use button_set::{Button, ButtonNav, ButtonSet};
+pub use finalize::{FinalizeInputs, finalize};
+pub use first_play_target::FirstPlayTarget;
+pub use output_video::{OverlayPlacement, VideoInfo};
 pub use pgc::{BlockMode, BlockType, Cell, Pgc, PgcEntry, PlaybackMode, SubpictureMapping};
+pub use structure_options::{StructureError, StructureOptions, apply_structure};
 pub use timeline::{TimelineRange, TimelineUnit, timeline_key};
 pub use title::{PartOfTitle, Title};
 pub use tracks::{DomainInfo, DomainTracks};
+pub use validate::{ValidationContext, validate};
 
 /// Format version written into every manifest.
 pub const FORMAT_VERSION: &str = "1.1";
@@ -42,6 +57,9 @@ pub const FIRST_PLAY_KEY: &str = "fp";
 pub struct Manifest {
     pub format_version: String,
     pub timeline_unit: TimelineUnit,
+    /// The output video track; `None` in a navigation-only manifest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<VideoInfo>,
     /// Key of the first-play PGC, `None` when the disc has none.
     pub first_play_pgc: Option<String>,
     pub timeline: BTreeMap<String, TimelineRange>,
@@ -63,6 +81,7 @@ impl Manifest {
         Self {
             format_version: FORMAT_VERSION.to_owned(),
             timeline_unit: TimelineUnit::Sectors,
+            video: None,
             first_play_pgc: None,
             timeline: BTreeMap::new(),
             tracks: BTreeMap::new(),

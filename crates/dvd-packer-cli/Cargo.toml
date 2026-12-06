@@ -18,3 +18,5 @@ dvd-parser = { workspace = true }
 dvd-spu = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+dvd-transcode = { workspace = true }
+ctrlc = "3.5"

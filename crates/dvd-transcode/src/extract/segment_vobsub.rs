@@ -10,7 +10,7 @@ use dvd_parser::vob::{DomainInput, Segment};
 use dvd_spu::palette::rgb_palette;
 use dvd_spu::{IdxHeader, VobSubWriter};
 
-use super::extract_records::VobSubRecord;
+use super::segment_records::VobSubRecord;
 
 /// An open VobSub pair.
 #[derive(Debug)]

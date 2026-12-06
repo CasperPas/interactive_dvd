@@ -9,10 +9,10 @@ use dvd_core::manifest::timeline_key;
 use dvd_parser::error::{ParseError, Result};
 use dvd_parser::vob::{Segment, SegmentSummary};
 
-use super::extract_records::{
+use super::segment_records::{
     ButtonSetRecord, CellRecord, SegmentRecord, VobSubRecord, range_pairs,
 };
-use super::extract_vobsub::VobSubOut;
+use super::segment_vobsub::VobSubOut;
 
 /// Maps an I/O error to a [`ParseError`] naming `path`.
 pub fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> ParseError + '_ {

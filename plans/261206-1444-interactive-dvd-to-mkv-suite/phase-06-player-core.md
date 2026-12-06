@@ -66,7 +66,7 @@ crates/dvd-player/src/         keeps `unsafe_code = "deny"`
 Frame order per redraw: mpv render -> button overlay (GL quads) -> egui.
 
 Spike decisions (see `plans/reports/spike-results-261206.md`)
-- Exact stop: `keep-open=yes`; per cell set the `end` property (runtime change, no reload), seek
+- Exact stop: `keep-open=yes`; per cell set the `end` property to the cell end minus 0.5 ms (real-pack rerun: exact end stopped one frame late 11/30, minus 0.5 ms exact 30/30; see `plans/reports/spike-rerun-real-pack-261207.md`), runtime change, no reload; seek
   `absolute+exact` to the cell start, unpause; mpv pauses on the cell's last frame. Clear `end`
   (`none`) when consecutive cells play through.
 - FFI: generate bindings once with the bindgen CLI and commit them, so builds need no libclang;

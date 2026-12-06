@@ -1,1 +1,56 @@
-//! Skeleton crate; real contents arrive in later phases.
+//! InterDVD transcode pipeline: from a DVD-Video source to one interactive
+//! Matroska file.
+//!
+//! - [`extract`]: VOB walking into a work directory (segments, button sets,
+//!   overlay images, VobSub pairs, sector map).
+//! - [`FfmpegTools`]: ffmpeg/ffprobe discovery and capability checks;
+//!   [`VideoSettings`], [`AudioSettings`] and [`Preset`]s.
+//! - Per segment encode with forced keyframes at cell starts, measurement
+//!   with ffprobe, the timeline of the joined video, audio tracks padded
+//!   with silence, VobSub tracks, chapters, and the single-call final mux.
+//! - [`PackJob`]: the whole pipeline with typed [`PackEvent`]s, resume and
+//!   [`CancelToken`]; [`rebuild_manifest`] derives `manifest.json` again
+//!   from the `ifo.zip` and `sector-map.json` attachments.
+//!
+//! ffmpeg is a user-installed program run as a subprocess with argument
+//! vectors; no name taken from the disc is used as a file name.
+
+pub mod audio_track_plan;
+pub mod chapters;
+pub mod encode_presets;
+pub mod encode_settings;
+mod error;
+pub mod extract;
+pub mod ffmpeg_command;
+pub mod ffmpeg_locator;
+pub mod ffmpeg_process;
+pub mod frame_geometry;
+pub mod ifo_archive;
+mod job;
+mod job_events;
+mod job_manifest;
+mod job_options;
+mod job_segments;
+mod job_tracks;
+pub mod matroska_mux;
+pub mod matroska_tracks;
+pub mod pack_record;
+pub mod progress_parser;
+pub mod segment_encoder;
+mod segment_measure;
+pub mod silence_padding;
+pub mod timeline_builder;
+pub mod timestamp_probe;
+pub mod track_labels;
+pub mod track_readback;
+pub mod verify_output;
+pub mod vobsub_pair;
+
+pub use encode_presets::{Preset, check_settings};
+pub use encode_settings::{AudioCodec, AudioSettings, Deinterlace, VideoCodec, VideoSettings};
+pub use error::{Result, TranscodeError};
+pub use ffmpeg_locator::FfmpegTools;
+pub use job::PackJob;
+pub use job_events::{CancelToken, EventSender, PackEvent, PackStage};
+pub use job_options::{PackOptions, PackSummary};
+pub use pack_record::{PackRecord, rebuild_manifest};

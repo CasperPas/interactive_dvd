@@ -1,0 +1,135 @@
+//! Running ffmpeg/ffprobe as subprocesses: argument vectors only (no
+//! shell), a working directory for short relative paths, progress parsed
+//! from stdout, the tail of stderr kept for errors, and cancellation by
+//! killing the process.
+
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::Duration;
+
+use crate::error::{Result, TranscodeError};
+use crate::job_events::CancelToken;
+use crate::progress_parser::{FfmpegProgress, ProgressParser};
+
+/// stderr lines kept for the error message of a failed run.
+const STDERR_TAIL: usize = 12;
+/// How often a running process is checked for exit and cancellation.
+const POLL: Duration = Duration::from_millis(100);
+
+/// Runs `program args` in `cwd`, calling `on_progress` for every
+/// `-progress` block. Kills the process and returns `Cancelled` when
+/// `cancel` fires.
+pub fn run_ffmpeg(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    cancel: &CancelToken,
+    on_progress: &mut dyn FnMut(&FfmpegProgress),
+) -> Result<()> {
+    cancel.check()?;
+    let mut child = spawn(program, args, cwd)?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let reader = thread::spawn(move || {
+        let Some(out) = stdout else { return };
+        let mut parser = ProgressParser::new();
+        for line in BufReader::new(out)
+            .lines()
+            .map_while(std::result::Result::ok)
+        {
+            if let Some(p) = parser.feed(&line) {
+                let _ = tx.send(p);
+            }
+        }
+    });
+    let tail = thread::spawn(move || stderr_tail(stderr));
+    let status = loop {
+        while let Ok(p) = rx.try_recv() {
+            on_progress(&p);
+        }
+        if cancel.is_cancelled() {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            let _ = tail.join();
+            return Err(TranscodeError::Cancelled);
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => thread::sleep(POLL),
+            Err(e) => return Err(process_error(program, "wait failed", e.to_string())),
+        }
+    };
+    let _ = reader.join();
+    rx.try_iter().for_each(|p| on_progress(&p));
+    let detail = tail.join().unwrap_or_default();
+    if status.success() {
+        Ok(())
+    } else {
+        Err(process_error(program, &status.to_string(), detail))
+    }
+}
+
+/// Runs `program args` in `cwd` to completion and returns its stdout.
+pub fn run_capture(program: &Path, args: &[String], cwd: &Path) -> Result<Vec<u8>> {
+    let out = Command::new(program)
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| process_error(program, "cannot start", e.to_string()))?;
+    if !out.status.success() {
+        let text = String::from_utf8_lossy(&out.stderr);
+        let detail: Vec<&str> = text.lines().rev().take(STDERR_TAIL).collect();
+        let detail: Vec<&str> = detail.into_iter().rev().collect();
+        return Err(process_error(
+            program,
+            &out.status.to_string(),
+            detail.join(" | "),
+        ));
+    }
+    Ok(out.stdout)
+}
+
+fn spawn(program: &Path, args: &[String], cwd: &Path) -> Result<Child> {
+    Command::new(program)
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| process_error(program, "cannot start", e.to_string()))
+}
+
+fn stderr_tail(stderr: Option<impl Read>) -> String {
+    let Some(err) = stderr else {
+        return String::new();
+    };
+    let mut lines = VecDeque::with_capacity(STDERR_TAIL);
+    for line in BufReader::new(err)
+        .lines()
+        .map_while(std::result::Result::ok)
+    {
+        if lines.len() == STDERR_TAIL {
+            lines.pop_front();
+        }
+        lines.push_back(line);
+    }
+    Vec::from(lines).join(" | ")
+}
+
+fn process_error(program: &Path, status: &str, detail: String) -> TranscodeError {
+    TranscodeError::Process {
+        tool: program.file_stem().map_or_else(
+            || program.display().to_string(),
+            |s| s.to_string_lossy().into_owned(),
+        ),
+        status: status.to_owned(),
+        detail,
+    }
+}

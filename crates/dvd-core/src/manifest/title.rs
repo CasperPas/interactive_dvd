@@ -13,6 +13,9 @@ pub struct Title {
     pub angles: u8,
     /// Chapters in order: `ptt[n - 1]` is part of title `n`.
     pub ptt: Vec<PartOfTitle>,
+    /// Left out of the pack by a structure option: no PGCs, no chapters.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skipped: bool,
 }
 
 /// A chapter: a program of a title PGC. The chapter starts at the first cell

@@ -8,7 +8,7 @@ use std::process::Command;
 
 use anyhow::Context;
 
-use super::extract_records::SegmentRecord;
+use dvd_transcode::extract::SegmentRecord;
 
 /// Allowed difference between the ffprobe duration and the NAV PTM span.
 const TOLERANCE_SECONDS: f64 = 0.1;

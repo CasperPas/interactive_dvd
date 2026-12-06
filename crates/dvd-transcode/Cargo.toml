@@ -5,7 +5,15 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "InterDVD: dvd-transcode library"
+description = "InterDVD: extraction, ffmpeg encode, measurement and Matroska mux"
 
 [lints]
 workspace = true
+
+[dependencies]
+dvd-core = { workspace = true }
+dvd-parser = { workspace = true }
+dvd-spu = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

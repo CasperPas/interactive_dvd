@@ -1,0 +1,126 @@
+//! Command-line options of `pack` and their translation into pack settings.
+
+use std::path::PathBuf;
+
+use clap::Args;
+use dvd_core::manifest::{FirstPlayTarget, StructureOptions};
+use dvd_transcode::{
+    AudioCodec, AudioSettings, Deinterlace, FfmpegTools, Preset, VideoCodec, VideoSettings,
+};
+
+/// Options of `pack`. A preset sets every video/audio option; the explicit
+/// options override it.
+#[derive(Debug, Clone, Args)]
+pub struct PackArgs {
+    /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
+    #[arg(required_unless_present = "list_presets")]
+    pub source: Option<PathBuf>,
+    /// Output `.mkv`.
+    #[arg(short, long, required_unless_present = "list_presets")]
+    pub output: Option<PathBuf>,
+    /// Work directory (reused by a rerun to resume).
+    #[arg(long, default_value = "work")]
+    pub work: PathBuf,
+    /// ffmpeg binary or its folder (default: search PATH).
+    #[arg(long)]
+    pub ffmpeg: Option<PathBuf>,
+    /// List the presets usable with the detected ffmpeg and exit.
+    #[arg(long)]
+    pub list_presets: bool,
+    /// archival-av1 | fast-hevc-hardware | balanced-upscale.
+    #[arg(long, default_value = "archival-av1")]
+    pub preset: Preset,
+    /// svt-av1 | av1-nvenc | av1-qsv | av1-amf | x265 | hevc-nvenc | hevc-qsv | hevc-amf.
+    #[arg(long)]
+    pub video_codec: Option<VideoCodec>,
+    /// CRF / constant quality (lower is better).
+    #[arg(long)]
+    pub quality: Option<u8>,
+    /// Encoder speed preset (SVT-AV1 0..13, x265 slow/medium/..., NVENC p1..p7).
+    #[arg(long)]
+    pub speed: Option<String>,
+    /// 10-bit output (true/false).
+    #[arg(long)]
+    pub ten_bit: Option<bool>,
+    /// off | yadif | bwdif.
+    #[arg(long)]
+    pub deinterlace: Option<Deinterlace>,
+    /// Scale to 1080 lines with square pixels (true/false).
+    #[arg(long)]
+    pub upscale: Option<bool>,
+    /// AC3/DTS/MPEG audio: copy | opus | aac.
+    #[arg(long, default_value = "copy")]
+    pub audio: AudioCodec,
+    /// LPCM audio: flac | opus | aac.
+    #[arg(long, default_value = "flac")]
+    pub lpcm: AudioCodec,
+    /// Bitrate of Opus/AAC re-encodes, kbit/s.
+    #[arg(long, default_value_t = 192)]
+    pub audio_bitrate: u32,
+    /// Segments encoded at the same time.
+    #[arg(long, default_value_t = 1)]
+    pub jobs: usize,
+    /// Leave out disc title N (repeatable).
+    #[arg(long = "skip-title", value_name = "N")]
+    pub skip_titles: Vec<u8>,
+    /// Leave out a PGC by manifest key, e.g. `vts1m/lu1/pgc3` (repeatable).
+    #[arg(long = "skip-pgc", value_name = "KEY")]
+    pub skip_pgcs: Vec<String>,
+    /// New first-play target: `title:N`, `menu:vmgm:<menu>`,
+    /// `menu:vts<N>:<menu>` or `vmgm-pgc:N` (`<menu>`: root, title, chapter,
+    /// audio, subpicture, angle or an id 2..7).
+    #[arg(long)]
+    pub first_play: Option<String>,
+}
+
+impl PackArgs {
+    /// Video and audio settings: the preset, then the explicit overrides.
+    pub fn settings(&self, tools: &FfmpegTools) -> anyhow::Result<(VideoSettings, AudioSettings)> {
+        let (mut video, _) = self.preset.settings(tools).ok_or_else(|| {
+            anyhow::anyhow!(
+                "preset {} is not usable with ffmpeg {} (see --list-presets)",
+                self.preset.name(),
+                tools.version
+            )
+        })?;
+        if let Some(codec) = self.video_codec {
+            video.codec = codec;
+            video.preset = codec.default_preset().to_owned();
+        }
+        if let Some(q) = self.quality {
+            video.quality = q;
+        }
+        if let Some(s) = &self.speed {
+            video.preset.clone_from(s);
+        }
+        if let Some(t) = self.ten_bit {
+            video.ten_bit = t;
+        }
+        if let Some(d) = self.deinterlace {
+            video.deinterlace = d;
+        }
+        if let Some(u) = self.upscale {
+            video.upscale = u;
+        }
+        let audio = AudioSettings {
+            compressed: self.audio,
+            lpcm: self.lpcm,
+            bitrate_kbps: self.audio_bitrate,
+        };
+        Ok((video, audio))
+    }
+
+    pub fn structure(&self) -> anyhow::Result<StructureOptions> {
+        let first_play = self
+            .first_play
+            .as_deref()
+            .map(str::parse::<FirstPlayTarget>)
+            .transpose()
+            .map_err(anyhow::Error::msg)?;
+        Ok(StructureOptions {
+            skip_titles: self.skip_titles.clone(),
+            skip_pgcs: self.skip_pgcs.clone(),
+            first_play,
+        })
+    }
+}

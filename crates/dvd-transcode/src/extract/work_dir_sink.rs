@@ -17,9 +17,10 @@ use dvd_parser::vob::{
 };
 use dvd_spu::{ButtonSetOverlay, OverlayStore};
 
-use super::extract_records::{ButtonSetRecord, SegmentRecord, button_set};
-use super::extract_segment_files::{OpenSegment, io_err, segment_record};
-use super::extract_vobsub::open_vobsub;
+use super::segment_files::{OpenSegment, io_err, segment_record};
+use super::segment_records::{ButtonSetRecord, SegmentRecord, button_set};
+use super::segment_vobsub::open_vobsub;
+use crate::job_events::{CancelToken, EventSender, PackEvent};
 
 /// Sink that fills the work directory for one domain.
 #[derive(Debug)]
@@ -29,18 +30,28 @@ pub struct WorkDirSink<'a> {
     store: &'a OverlayStore,
     overlay: ButtonSetOverlay,
     open: BTreeMap<usize, OpenSegment>,
-    /// Last whole percentage reported per domain.
+    events: &'a EventSender,
+    cancel: &'a CancelToken,
+    /// Last whole percentage reported for the domain.
     reported_percent: Option<u64>,
 }
 
 impl<'a> WorkDirSink<'a> {
-    pub fn new(segments_dir: &Path, plan: &'a DomainPlan, store: &'a OverlayStore) -> Self {
+    pub fn new(
+        segments_dir: &Path,
+        plan: &'a DomainPlan,
+        store: &'a OverlayStore,
+        events: &'a EventSender,
+        cancel: &'a CancelToken,
+    ) -> Self {
         Self {
             segments_dir: segments_dir.to_path_buf(),
             plan,
             store,
             overlay: ButtonSetOverlay::new(),
             open: BTreeMap::new(),
+            events,
+            cancel,
             reported_percent: None,
         }
     }
@@ -72,7 +83,7 @@ impl<'a> WorkDirSink<'a> {
                 ButtonSetOverlay::render_without_spu(set, presentation, frame)
             }
         };
-        let names = super::extract_images::store_images(self.store, &rendered.images)
+        let names = super::overlay_images::store_images(self.store, &rendered.images)
             .map_err(io_err(&self.segments_dir))?;
         let key = timeline_key(&self.plan.input.domain, set.vob_id, set.cell_id);
         let record = ButtonSetRecord {
@@ -109,6 +120,9 @@ impl ExtractSink for WorkDirSink<'_> {
     }
 
     fn pack(&mut self, segment: usize, _cell: usize, pack: &[u8]) -> Result<()> {
+        if self.cancel.is_cancelled() {
+            return Err(ParseError::invalid(&self.plan.input.domain, 0, "cancelled"));
+        }
         let is_menu = self.plan.input.is_menu();
         let input = &self.plan.input;
         let planned = &self.plan.segments[segment];
@@ -186,16 +200,14 @@ impl ExtractSink for WorkDirSink<'_> {
         let percent = (p.sectors_done * 100)
             .checked_div(p.sectors_total)
             .unwrap_or(100);
-        let step = percent / 5;
-        if self.reported_percent != Some(step) {
-            self.reported_percent = Some(step);
-            eprintln!(
-                "[{}] {percent:3}% ({}/{} sectors){}",
-                p.domain,
-                p.sectors_done,
-                p.sectors_total,
-                if p.skipped { ", resumed" } else { "" }
-            );
+        if self.reported_percent != Some(percent) {
+            self.reported_percent = Some(percent);
+            self.events.send(PackEvent::Extract {
+                domain: p.domain.to_owned(),
+                sectors_done: p.sectors_done,
+                sectors_total: p.sectors_total,
+                resumed: p.skipped,
+            });
         }
     }
 }

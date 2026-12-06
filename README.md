@@ -9,11 +9,13 @@ and plays that file back with those menus.
 
 The same `.mkv` also plays as a plain, menu-first video in VLC, mpv or Plex.
 
-Design and architecture: [docs/system-architecture.md](docs/system-architecture.md).
+Design and architecture: [docs/system-architecture.md](docs/system-architecture.md). File format:
+[docs/manifest-format.md](docs/manifest-format.md).
 
 ## Status
 
-Early development. The workspace builds, but the packer and player do not yet convert or play discs.
+Early development. `dvd-packer-cli pack` converts a disc into one interactive `.mkv`; the player and
+the packer GUI are not written yet.
 Windows and macOS are the verified platforms. Linux builds are produced but not verified.
 
 ## Non-goals
@@ -26,8 +28,9 @@ Windows and macOS are the verified platforms. Linux builds are produced but not 
 ## Requirements
 
 - Rust toolchain with edition 2024 support (`rustup`, current stable).
-- **ffmpeg** on `PATH`, installed by you. InterDVD runs it as a subprocess and does not bundle it.
-  Any build that includes the `dvdsub` decoder and the Matroska muxer works.
+- **ffmpeg** 6 or later (or a 2023+ snapshot) on `PATH`, installed by you. InterDVD runs it as a
+  subprocess and does not bundle it. It needs the concat, mpeg, Matroska and VobSub demuxers, the Matroska and
+  ffmetadata muxers, and the encoder you choose (`libsvtav1`, `libx265` or a hardware HEVC/AV1 encoder).
 - **libmpv** for `dvd-player`. InterDVD links libmpv dynamically and needs an LGPL build (built with
   `-Dgpl=false`). Prebuilt GPL builds are not suitable.
 
@@ -90,6 +93,42 @@ the repository, the rendered menu images are compared byte for byte with the gol
 
 ```sh
 IDVD_CORPUS=/path/to/discs IDVD_GOLDEN_DIR=/path/to/goldens cargo test -p dvd-spu --test corpus_menu_golden
+```
+
+## Pack a disc
+
+`pack` turns a disc into one `.mkv`: it extracts the work directory (as `extract` does), encodes
+every segment with ffmpeg (keyframe at each cell start), measures the encoded timestamps, builds
+and validates the manifest, muxes video, one audio/subtitle track per (domain, stream), chapters,
+tags and the four attachments in one ffmpeg call, then reads the file back and checks it before
+renaming it into place.
+
+```sh
+cargo run --release -p dvd-packer-cli -- pack <SOURCE> -o <OUT.mkv> [--work <DIR>] [options]
+cargo run --release -p dvd-packer-cli -- pack /path/to/VIDEO_TS -o disc.mkv --preset fast-hevc-hardware --jobs 2
+cargo run --release -p dvd-packer-cli -- pack --list-presets
+```
+
+| Option | Meaning |
+|---|---|
+| `--preset` | `archival-av1` (SVT-AV1 CRF 24, 10-bit, default), `fast-hevc-hardware` (NVENC/QSV/AMF HEVC, bwdif), `balanced-upscale` (x265 CRF 20, 10-bit, bwdif, 1080 lines) |
+| `--video-codec` | override: `svt-av1`, `av1-nvenc`, `av1-qsv`, `av1-amf`, `x265`, `hevc-nvenc`, `hevc-qsv`, `hevc-amf` |
+| `--quality`, `--speed` | CRF / constant quality; encoder speed preset |
+| `--ten-bit`, `--deinterlace`, `--upscale` | `true`/`false`; `off`/`yadif`/`bwdif`; `true`/`false` |
+| `--audio`, `--lpcm`, `--audio-bitrate` | AC3/DTS/MPEG: `copy`/`opus`/`aac`; LPCM: `flac`/`opus`/`aac`; kbit/s |
+| `--jobs` | segments encoded at the same time |
+| `--skip-title N`, `--skip-pgc KEY` | leave out titles or PGCs (repeatable) |
+| `--first-play` | new first-play target: `title:N`, `menu:vmgm:<menu>`, `menu:vts<N>:<menu>`, `vmgm-pgc:N` |
+| `--ffmpeg` | ffmpeg binary or folder (default: `PATH`) |
+
+Hardware encoders are listed only when a test encode works; an unusable one fails up front and
+names the software encoder to use instead. Ctrl-C cancels (ffmpeg is stopped). Rerunning the same
+command resumes: extracted segments and segments already encoded with the same settings are reused.
+The work directory can be deleted after a successful pack. Corpus test of pack, cancel, resume and
+manifest rebuild (work in `IDVD_PACK_SCRATCH`, default the system temp folder):
+
+```sh
+IDVD_CORPUS=/path/to/discs cargo test --release -p dvd-transcode --test corpus_pack
 ```
 
 ## Trace a disc

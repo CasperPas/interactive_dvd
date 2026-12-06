@@ -109,7 +109,8 @@ Notes
 - A segment is a contiguous run of cells sharing a VOB ID. Audio is cut only at segment boundaries,
   never per cell, to avoid AC3 frame drift.
 - Mixed frame rates (film titles, video menus) are stored as variable-frame-rate timestamps in Matroska.
-- Mixed aspect ratios: pad only when the disc mixes 4:3 and 16:9. Button rectangles are transformed at pack time.
+- Mixed aspect ratios: pad only when the disc mixes 4:3 and 16:9. Button rectangles are transformed at pack
+  time; overlay PNGs keep source pixels and each domain records where its frame lands (`domains[d].overlay`).
 - Segments encode independently, so encoding is parallelisable and resumable.
 - Menu subpicture streams are rendered to PNG and are not muxed as subtitle tracks. Title subpictures stay VobSub.
 - Timeline unit: a unique (domain, VOB ID, Cell ID) entry. Each angle of a multi-angle block has its own
@@ -134,25 +135,33 @@ Settled by throwaway spikes on synthetic media (evidence: `plans/reports/spike-r
   (subpicture packets as a program stream) and ffmpeg muxes the pair; mpv and VLC use that palette.
 - **Sparse tracks:** gaps before a track's data are clean in mpv and VLC. When a selected track's data ends
   before the file does, VLC's clock freezes until the next seek. Every audio track is therefore padded with
-  silence (same codec and layout) from the end of its data to the end of the timeline.
+  silence (same codec and layout, lowest accepted bitrate) from the end of its data to the end of the
+  timeline. The same silence also fills gaps between two pieces of one track (other domains' segments in
+  between), because a track is one concatenated file; only the gap before the first piece stays empty.
 - **libmpv licensing:** see section 2. The render API offers only OpenGL and software types.
 - **Track id mapping:** mpv's `track-list[].src-id` equals the Matroska TrackNumber; the player maps manifest
   track numbers to mpv ids through it once at load.
-- **Synthetic media vs. real discs:** spikes A, C and D are rerun on the first real packed disc.
+- **Synthetic media vs. real discs:** spikes A, C and D were rerun on the first real packed disc (results in
+  `plans/reports/spike-rerun-real-pack-261207.md`).
 
 ## 5. Container layout
 
 - **Video:** one AV1 or HEVC track in disc order: VMGM menus, then per VTS its menus and titles.
 - **Audio and subtitles:** one track per (domain, physical stream). Language and channel flags come from IFO attributes.
-- **Chapters:** standard Matroska chapters for each title's PTT entries, for fallback players.
+- **Chapters:** standard Matroska chapters for each title's PTT entries, for fallback players. Entries of
+  different titles with the same start (titles sharing cells) become one chapter carrying all their names,
+  because ffmpeg's muxer keeps only the first of equal starts.
 - **Global tags (TargetTypeValue 50):** `DVD_INTERACTIVE_FORMAT = 1.1`, `DVD_SOURCE_TITLE`.
 - **Attachments:**
   1. `manifest.json` (`application/json`)
   2. `overlays.zip` (`application/zip`, stored, not deflated)
   3. `ifo.zip`: the original `VIDEO_TS.IFO` and `VTS_xx_0.IFO` files, untouched
-  4. `sector-map.json`: (domain, VOB ID, Cell ID) -> sector range and timeline range
+  4. `sector-map.json`: (domain, VOB ID, Cell ID) -> sector range, measured timeline range and extracted
+     button sets, plus the structure options, read-back track numbers, video track and frame placements
 
-Attachments 3 and 4 make the manifest a derived view. A later packer or player version can rebuild it.
+Attachments 3 and 4 make the manifest a derived view. A later packer or player version can rebuild it; the
+packer itself writes the manifest through that rebuild path and checks the result on every pack. Full
+reference: [manifest-format.md](manifest-format.md).
 
 ## 6. Manifest schema
 
@@ -161,7 +170,7 @@ The manifest is `manifest.json`. Sketch:
 ```json
 {
   "format_version": "1.1",
-  "video": { "storage": [720, 480], "dar": "16:9", "standard": "NTSC" },
+  "video": { "track": 1, "storage": [720, 480], "dar": "16:9", "standard": "NTSC" },
   "first_play_pgc": "fp",
 
   "timeline": {

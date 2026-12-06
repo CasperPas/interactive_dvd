@@ -36,6 +36,10 @@ enum Command {
         #[arg(long)]
         probe: bool,
     },
+    /// Pack a DVD-Video source into one interactive Matroska file: encode,
+    /// measure, build the manifest, mux and verify (resumes a previous run
+    /// in the same work directory; Ctrl-C cancels).
+    Pack(Box<commands::pack_args::PackArgs>),
     /// Run scenario scripts through the navigation VM and write JSONL traces.
     Trace {
         /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
@@ -65,6 +69,7 @@ fn main() -> anyhow::Result<()> {
                 probe,
             })
         }
+        Command::Pack(args) => commands::pack::run(&args),
         Command::Trace {
             source,
             scenarios,

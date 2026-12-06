@@ -61,6 +61,7 @@ pub fn manifest(fp_pre: &[&str]) -> Manifest {
     let menu = |wide| DomainInfo {
         wide,
         menu_languages: vec!["en".to_owned()],
+        overlay: None,
     };
     m.domains.insert("vmgm".into(), menu(false));
     m.domains.insert("vts1m".into(), menu(false));
@@ -69,6 +70,7 @@ pub fn manifest(fp_pre: &[&str]) -> Manifest {
         DomainInfo {
             wide: true,
             menu_languages: Vec::new(),
+            overlay: None,
         },
     );
     let mut fp = pgc("fp", 0, 0);
@@ -101,6 +103,7 @@ pub fn add_title(m: &mut Manifest, ttn: u8, vts_ttn: u8, angles: u8, chapters: &
         vts_ttn,
         angles,
         ptt,
+        skipped: false,
     });
 }
 

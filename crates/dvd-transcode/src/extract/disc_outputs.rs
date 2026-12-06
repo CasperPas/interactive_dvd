@@ -6,12 +6,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::Path;
 
-use anyhow::Context;
 use dvd_core::manifest::timeline_key;
 use dvd_parser::vob::{DomainPlan, PACK_SIZE, split_nav_pack};
 use dvd_spu::OverlayStore;
 
-use super::extract_records::{SectorMap, SectorMapEntry, SegmentRecord, range_pairs};
+use super::segment_records::{SectorMap, SectorMapEntry, SegmentRecord, range_pairs};
+use crate::error::{Result, io_err, read_json, write_json};
 
 /// Result of the consistency checks.
 #[derive(Debug, Default)]
@@ -27,7 +27,7 @@ pub fn write_outputs(
     work: &Path,
     plans: &[DomainPlan],
     store: &OverlayStore,
-) -> anyhow::Result<ExtractReport> {
+) -> Result<ExtractReport> {
     let segments_dir = work.join("segments");
     let mut report = ExtractReport::default();
     let mut sector_map = SectorMap::new();
@@ -35,10 +35,7 @@ pub fn write_outputs(
         let domain = &plan.input.domain;
         for seg in &plan.segments {
             let path = segments_dir.join(format!("{}.json", seg.name));
-            let bytes =
-                std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-            let record: SegmentRecord = serde_json::from_slice(&bytes)
-                .with_context(|| format!("parsing {}", path.display()))?;
+            let record: SegmentRecord = read_json(&path)?;
             for c in &seg.cells {
                 sector_map.insert(
                     timeline_key(domain, c.vob_id, c.cell_id),
@@ -74,9 +71,8 @@ pub fn write_outputs(
     }
     write_json(&work.join("button-sets.json"), &sets)?;
     write_json(&work.join("sector-map.json"), &sector_map)?;
-    store
-        .write_zip(&images, &work.join("overlays.zip"))
-        .context("writing overlays.zip")?;
+    let zip = work.join("overlays.zip");
+    store.write_zip(&images, &zip).map_err(io_err(&zip))?;
     report.lines.push(format!(
         "button sets: {}, overlay images: {} (deduplicated), segments: {}",
         sets.len(),
@@ -84,13 +80,6 @@ pub fn write_outputs(
         report.records.len()
     ));
     Ok(report)
-}
-
-fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> anyhow::Result<()> {
-    let part = path.with_extension("json.part");
-    std::fs::write(&part, serde_json::to_vec_pretty(value)?)
-        .with_context(|| format!("writing {}", part.display()))?;
-    std::fs::rename(&part, path).with_context(|| format!("writing {}", path.display()))
 }
 
 /// Compares the domain's C_ADT sector total with what was written.
@@ -156,13 +145,14 @@ fn check_cells_once(plans: &[DomainPlan], report: &mut ExtractReport) {
 }
 
 /// Every non-empty segment file starts with a NAV pack.
-fn check_nav_starts(dir: &Path, report: &mut ExtractReport) -> anyhow::Result<()> {
+fn check_nav_starts(dir: &Path, report: &mut ExtractReport) -> Result<()> {
     let mut bad = Vec::new();
     for r in report.records.iter().filter(|r| r.sectors_written > 0) {
         let mut first = [0u8; PACK_SIZE];
-        std::fs::File::open(dir.join(&r.file))
+        let path = dir.join(&r.file);
+        std::fs::File::open(&path)
             .and_then(|mut f| f.read_exact(&mut first))
-            .with_context(|| format!("reading {}", r.file))?;
+            .map_err(io_err(&path))?;
         if split_nav_pack(&first).is_none() {
             bad.push(r.file.clone());
         }

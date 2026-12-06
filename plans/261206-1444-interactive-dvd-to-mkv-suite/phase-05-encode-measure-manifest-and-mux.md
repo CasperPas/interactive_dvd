@@ -1,6 +1,6 @@
 ---
 title: "Phase 5: Encode, Measure, Manifest and Mux"
-status: todo
+status: completed
 priority: P1
 effort: "2w"
 dependencies: [3, 4]
@@ -21,16 +21,16 @@ tracks, chapters, tags and four attachments. Delivers `dvd-packer-cli pack`.
 
 ## Requirements
 
-- [ ] ffmpeg/ffprobe discovered on PATH or from `--ffmpeg <path>`; version and needed encoders checked up front with a clear error
-- [ ] Video: AV1 (SVT-AV1, hardware) or HEVC (x265, hardware); CRF/preset; deinterlace `yadif`/`bwdif`/off; keyframe at every cell start
-- [ ] Audio: AC3/DTS copy, LPCM to FLAC, optional Opus/AAC re-encode; cut only at segment boundaries
-- [ ] Audio tracks padded with silence (same codec, rate and layout) from the end of their data to the end of the timeline (spike D: VLC's clock freezes when a selected track's data ends; leading gaps are fine)
-- [ ] Title subpictures: `.sub` (subpicture stream copied with `-f vob`) plus a generated `.idx` carrying the PGC palette, muxed by ffmpeg (spike C: a direct stream copy has no CodecPrivate palette)
-- [ ] Native storage resolution and DAR by default; optional upscale preset; pad only when the disc mixes aspect ratios; button rects and overlays transformed to match
-- [ ] Timeline built from measured timestamps of the encoded output, never from IFO times
-- [ ] Output carries tag `DVD_INTERACTIVE_FORMAT=1.1`, chapters for every title, and `manifest.json`, `overlays.zip`, `ifo.zip`, `sector-map.json`
-- [ ] Progress reported as typed events over a channel (reused by the GUI); cancel and resume supported per segment
-- [ ] Structure options: skip selected titles/PGCs and retarget first play (design v1.0 section 5.3 inspector feature)
+- [x] ffmpeg/ffprobe discovered on PATH or from `--ffmpeg <path>`; version and needed encoders checked up front with a clear error
+- [x] Video: AV1 (SVT-AV1, hardware) or HEVC (x265, hardware); CRF/preset; deinterlace `yadif`/`bwdif`/off; keyframe at every cell start
+- [x] Audio: AC3/DTS copy, LPCM to FLAC, optional Opus/AAC re-encode; cut only at segment boundaries
+- [x] Audio tracks padded with silence (same codec, rate and layout) from the end of their data to the end of the timeline (spike D: VLC's clock freezes when a selected track's data ends; leading gaps are fine)
+- [x] Title subpictures: `.sub` (subpicture stream copied with `-f vob`) plus a generated `.idx` carrying the PGC palette, muxed by ffmpeg (spike C: a direct stream copy has no CodecPrivate palette)
+- [x] Native storage resolution and DAR by default; optional upscale preset; pad only when the disc mixes aspect ratios; button rects and overlays transformed to match
+- [x] Timeline built from measured timestamps of the encoded output, never from IFO times
+- [x] Output carries tag `DVD_INTERACTIVE_FORMAT=1.1`, chapters for every title, and `manifest.json`, `overlays.zip`, `ifo.zip`, `sector-map.json`
+- [x] Progress reported as typed events over a channel (reused by the GUI); cancel and resume supported per segment
+- [x] Structure options: skip selected titles/PGCs and retarget first play (design v1.0 section 5.3 inspector feature)
 
 ## Architecture
 
@@ -95,17 +95,19 @@ Track numbers written by the muxer are read back with ffprobe and stored in
 
 ## Todo
 
-- [ ] ffmpeg discovery and command builders
-- [ ] Segment encode (video, audio, subtitles) with progress
-- [ ] Timestamp probe and timeline
-- [ ] Aspect, resolution, upscale
-- [ ] Chapters, tags, attachments, mux
-- [ ] Manifest finalise and validate
-- [ ] Job orchestration, resume, cancel
-- [ ] Structure options
-- [ ] Corpus packs verified; manifest format doc
+- [x] ffmpeg discovery and command builders
+- [x] Segment encode (video, audio, subtitles) with progress
+- [x] Timestamp probe and timeline
+- [x] Aspect, resolution, upscale
+- [x] Chapters, tags, attachments, mux
+- [x] Manifest finalise and validate
+- [x] Job orchestration, resume, cancel
+- [x] Structure options
+- [x] Corpus packs verified; manifest format doc
 
 ## Success Criteria
+
+<!-- Updated: 2026-12-07 - results: plans/reports/spike-rerun-real-pack-261207.md and backlog.md (encode, measure, manifest and mux) -->
 
 - Each corpus disc packs to one `.mkv` that plays start to end in VLC and mpv, in sync, with chapters.
 - `ffprobe` shows the tag and four attachments; attachments extract byte-identical to the source IFOs.

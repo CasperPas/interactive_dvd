@@ -88,6 +88,7 @@ fn add_domain(
                     .collect()
             })
             .unwrap_or_default(),
+        overlay: None,
     };
     m.domains.insert(domain.to_owned(), info);
 }
@@ -146,5 +147,6 @@ fn build_title(disc: &Disc, ttn: u8, t: &dvd_parser::model::TitleInfo) -> Title 
                     .collect()
             })
             .unwrap_or_default(),
+        skipped: false,
     }
 }

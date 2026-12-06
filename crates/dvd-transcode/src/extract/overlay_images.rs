@@ -4,7 +4,7 @@ use std::io;
 
 use dvd_spu::{OverlayStore, RenderedButtonSet};
 
-use super::extract_records::ImageNames;
+use super::segment_records::ImageNames;
 
 /// PNG-encodes and stores the base and every button's select/action image.
 pub fn store_images(store: &OverlayStore, images: &RenderedButtonSet) -> io::Result<ImageNames> {

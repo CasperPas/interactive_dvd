@@ -1,0 +1,50 @@
+//! Inputs and result of a [`PackJob`](crate::PackJob).
+
+use std::path::PathBuf;
+
+use dvd_core::manifest::StructureOptions;
+
+use crate::encode_settings::{AudioSettings, VideoSettings};
+
+/// Everything a pack needs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackOptions {
+    /// `VIDEO_TS` folder, a folder containing one, or an ISO image.
+    pub source: PathBuf,
+    /// The `.mkv` to write.
+    pub output: PathBuf,
+    /// Work directory (extraction, encoded pieces, mux inputs); reused by a
+    /// rerun to resume.
+    pub work_dir: PathBuf,
+    /// ffmpeg binary or its folder; `None` searches `PATH`.
+    pub ffmpeg: Option<PathBuf>,
+    pub video: VideoSettings,
+    pub audio: AudioSettings,
+    pub structure: StructureOptions,
+    /// Segments encoded at the same time (at least 1).
+    pub jobs: usize,
+}
+
+/// What a finished pack reports.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PackSummary {
+    pub output: PathBuf,
+    pub size_bytes: u64,
+    /// Length of the output timeline, seconds.
+    pub duration_seconds: f64,
+    pub segments_encoded: usize,
+    /// Segments taken from an earlier run.
+    pub segments_resumed: usize,
+    pub cells: usize,
+    pub chapters: usize,
+    pub audio_tracks: usize,
+    pub subtitle_tracks: usize,
+    /// Seconds and bytes of trailing silence added to audio tracks.
+    pub padding_seconds: f64,
+    pub padding_bytes: u64,
+    /// Largest difference between an audio track's start offset at a
+    /// segment join on the output and on the disc, milliseconds.
+    pub max_join_drift_ms: f64,
+    /// Read-back checks of the output, one line each.
+    pub checks: Vec<String>,
+}
