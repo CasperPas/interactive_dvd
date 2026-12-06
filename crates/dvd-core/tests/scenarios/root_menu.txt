@@ -1,0 +1,5 @@
+# Generic scenario: reach a menu, then press the root menu key.
+start
+wait-buttons
+menu root
+wait-buttons

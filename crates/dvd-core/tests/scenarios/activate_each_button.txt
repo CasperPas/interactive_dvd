@@ -1,0 +1,10 @@
+# Generic scenario: from the first menu, activate every button in turn
+# (one run per button, labelled activate_each_button.b<n>), then follow
+# the result for a few cells.
+start
+wait-buttons
+for-each-button
+activate
+wait-cell-end
+wait-still
+wait-cell-end

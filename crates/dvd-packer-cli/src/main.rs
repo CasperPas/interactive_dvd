@@ -24,10 +24,40 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Run scenario scripts through the navigation VM and write JSONL traces.
+    Trace {
+        /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
+        source: PathBuf,
+        /// Scenario files, or directories of `*.txt` scenarios.
+        #[arg(required = true)]
+        scenarios: Vec<PathBuf>,
+        /// Output directory; each run writes `<label>.jsonl` there.
+        #[arg(long, default_value = "traces")]
+        out: PathBuf,
+        /// Seed of the VM's random generator (random/shuffle PGCs, `rnd`).
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+        /// Add GPRM 0..15 to every line (not part of oracle diffs).
+        #[arg(long)]
+        registers: bool,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
         Command::Inspect { path, json } => commands::inspect::run(&path, json),
+        Command::Trace {
+            source,
+            scenarios,
+            out,
+            seed,
+            registers,
+        } => commands::trace::run(&commands::trace::TraceOptions {
+            source: &source,
+            scenarios: &scenarios,
+            out_dir: &out,
+            seed,
+            registers,
+        }),
     }
 }

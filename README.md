@@ -58,6 +58,24 @@ cargo run -p dvd-packer-cli -- inspect /path/to/disc.iso --json > disc.json
 `--json` dumps every parsed table, with navigation commands kept as raw 16-digit hex.
 If an `.IFO` file is missing or damaged, its `.BUP` backup is used and a warning is printed.
 
+## Trace a disc
+
+`trace` builds the navigation manifest of a disc, runs the VM through scripted scenarios and
+writes one JSONL navigation trace per run (one line per state change), for diffing against a
+reference player.
+
+```sh
+cargo run -p dvd-packer-cli -- trace <SOURCE> <SCENARIO>... [--out <DIR>] [--seed <N>] [--registers]
+cargo run -p dvd-packer-cli -- trace /path/to/VIDEO_TS crates/dvd-core/tests/scenarios --out traces
+```
+
+A scenario argument is a `.txt` file or a directory of them; the generic set lives in
+`crates/dvd-core/tests/scenarios`. Output goes to `<DIR>/<scenario>.jsonl` (default `traces`);
+`for-each-button` scenarios write `<scenario>.b<n>.jsonl` per button. `--seed` fixes the
+random/shuffle draws (default 0) and `--registers` adds the 16 GPRMs to every line. The scenario
+grammar and every trace field are documented in the `dvd_core::trace` module docs
+(`cargo doc -p dvd-core --open`).
+
 Licence gate (must pass before any release):
 
 ```sh

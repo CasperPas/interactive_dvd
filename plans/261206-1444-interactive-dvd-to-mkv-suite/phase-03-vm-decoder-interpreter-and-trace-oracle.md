@@ -20,10 +20,10 @@ This is the highest-fidelity-risk phase.
 
 ## Requirements
 
-- [ ] Manifest types with `serde`, `format_version` "1.1", navigation part buildable from a parsed `Disc` alone
-- [ ] Every command keeps `raw` hex beside the decoded form; decode is total (unknown patterns become `Unknown { raw }`, never a panic)
-- [ ] Interpreter is pure and event-driven: no I/O, no clock, no mpv; same code runs in the CLI and the player
-- [ ] `dvd-packer-cli trace` runs a scripted input sequence and writes a JSONL trace
+- [x] Manifest types with `serde`, `format_version` "1.1", navigation part buildable from a parsed `Disc` alone
+- [x] Every command keeps `raw` hex beside the decoded form; decode is total (unknown patterns become `Unknown { raw }`, never a panic)
+- [x] Interpreter is pure and event-driven: no I/O, no clock, no mpv; same code runs in the CLI and the player
+- [x] `dvd-packer-cli trace` runs a scripted input sequence and writes a JSONL trace
 - [ ] Dev-only oracle produces the same trace format from libdvdnav
 
 ## Architecture
@@ -95,11 +95,11 @@ next/prev chapter, menu call and resume) plus per-disc ones.
 
 ## Todo
 
-- [ ] Manifest model and navigation builder
-- [ ] Command decoder with table tests and disassembler
-- [ ] Registers, state, interpreter, PGC playback
-- [ ] User operations and resume
-- [ ] `trace` command and scenarios
+- [x] Manifest model and navigation builder
+- [x] Command decoder with table tests and disassembler
+- [x] Registers, state, interpreter, PGC playback
+- [x] User operations and resume
+- [x] `trace` command and scenarios
 - [ ] libdvdnav oracle
 - [ ] Trace parity on the corpus
 

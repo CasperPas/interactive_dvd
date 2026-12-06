@@ -1,0 +1,3 @@
+# Generic scenario: first play until the first button set appears.
+start
+wait-buttons

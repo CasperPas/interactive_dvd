@@ -1,0 +1,6 @@
+# Generic scenario: chapter skips inside the first title reached.
+start
+wait-title
+next-chapter
+next-chapter
+prev-chapter

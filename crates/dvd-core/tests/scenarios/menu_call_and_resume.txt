@@ -1,0 +1,7 @@
+# Generic scenario: call the root menu from a title, then resume it.
+start
+wait-title
+menu root
+wait-buttons
+resume
+wait-cell-end

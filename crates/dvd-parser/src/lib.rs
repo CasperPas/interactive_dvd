@@ -13,6 +13,7 @@ pub mod error;
 pub mod ifo;
 pub mod model;
 pub mod source;
+pub mod vob;
 
 pub use error::{ParseError, Result};
 pub use ifo::parse_disc;

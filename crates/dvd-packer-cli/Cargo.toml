@@ -13,5 +13,6 @@ workspace = true
 [dependencies]
 anyhow = { workspace = true }
 clap = { workspace = true }
+dvd-core = { workspace = true }
 dvd-parser = { workspace = true }
 serde_json = { workspace = true }

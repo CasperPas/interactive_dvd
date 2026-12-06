@@ -1,0 +1,8 @@
+# Generic scenario: first play until a title cell plays, then three cells.
+start
+wait-title
+wait-cell-end
+wait-still
+wait-cell-end
+wait-still
+wait-cell-end

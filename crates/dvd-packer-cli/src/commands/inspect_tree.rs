@@ -159,7 +159,8 @@ fn write_pgc(out: &mut impl Write, indent: &str, p: &Pgc) -> io::Result<()> {
         ("cell", &p.commands.cell),
     ] {
         for (i, cmd) in cmds.iter().enumerate() {
-            writeln!(out, "{indent}{label} {}: {cmd}", i + 1)?;
+            let decoded = dvd_core::vm::decode(cmd.0);
+            writeln!(out, "{indent}{label} {}: {cmd}  {decoded}", i + 1)?;
         }
     }
     for (i, (cell, pos)) in p.cells.iter().zip(&p.cell_positions).enumerate() {
