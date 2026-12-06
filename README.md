@@ -58,6 +58,40 @@ cargo run -p dvd-packer-cli -- inspect /path/to/disc.iso --json > disc.json
 `--json` dumps every parsed table, with navigation commands kept as raw 16-digit hex.
 If an `.IFO` file is missing or damaged, its `.BUP` backup is used and a warning is printed.
 
+## Extract a disc
+
+`extract` runs the first half of packing: it walks every VOB pack by pack and fills a work
+directory that the encode and mux steps read later.
+
+```sh
+cargo run --release -p dvd-packer-cli -- extract <SOURCE> [--out <DIR>] [--probe]
+cargo run --release -p dvd-packer-cli -- extract /path/to/VIDEO_TS --out work --probe
+```
+
+The work directory (default `work`) holds:
+
+- `segments/<domain>-v<vob>-c<first>..<last>.vob`: one MPEG program stream per run of contiguous
+  cells (angle cells each get their own), with a `.json` record beside it (cells, PTS, sectors,
+  streams, button sets) and, for title subpicture streams, a VobSub pair `.sp<n>.idx` / `.sp<n>.sub`
+  carrying the PGC palette;
+- `button-sets.json`: every menu button set with its validity relative to the cell start;
+- `overlays.zip` (and its staging folder `overlays/`): base, selected and activated button images;
+- `sector-map.json`: the sector ranges and segment of every cell.
+
+Every unique cell is extracted once, however many PGCs play it. An interrupted run resumes: segments
+already finished are skipped. At the end `extract` checks that the written sectors add up to the
+cell address tables, that no cell was written twice and that every segment starts with a NAV pack;
+it fails if a check does not hold. `--probe` also runs `ffprobe` on each segment and compares its
+duration with the NAV timestamps (still menus hold only a few frames, so they are reported as outliers without failing the run).
+
+Optional menu golden test: with `IDVD_CORPUS` set and `IDVD_GOLDEN_DIR` pointing at a folder outside
+the repository, the rendered menu images are compared byte for byte with the goldens there;
+`IDVD_GOLDEN_WRITE=1` writes new goldens (check them against a reference player first).
+
+```sh
+IDVD_CORPUS=/path/to/discs IDVD_GOLDEN_DIR=/path/to/goldens cargo test -p dvd-spu --test corpus_menu_golden
+```
+
 ## Trace a disc
 
 `trace` builds the navigation manifest of a disc, runs the VM through scripted scenarios and

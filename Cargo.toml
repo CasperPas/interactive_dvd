@@ -32,3 +32,4 @@ serde_json = "1"
 thiserror = "2"
 dvd-core = { path = "crates/dvd-core" }
 dvd-parser = { path = "crates/dvd-parser" }
+dvd-spu = { path = "crates/dvd-spu" }

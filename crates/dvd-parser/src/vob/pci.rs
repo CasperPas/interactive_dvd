@@ -1,9 +1,9 @@
 //! PCI (presentation control information) of a NAV pack: VOBU times and the
 //! highlight information (HLI) that defines menu buttons.
 //!
-//! Only what navigation needs is decoded: highlight status and times,
-//! button groups, counts, forced select/action and the button table. The
-//! button colour table is left to the subpicture renderer.
+//! Decoded: highlight status and times, button groups and their display
+//! types, counts, forced select/action, the button colour table (selection
+//! and action colours per colour group) and the button table of every group.
 
 use serde::Serialize;
 
@@ -11,6 +11,7 @@ use crate::model::Command;
 
 /// Offsets inside the PCI payload (after the substream id byte).
 const HLI: usize = 0x60;
+const COLOR_TABLE: usize = 0x76;
 const BUTTON_TABLE: usize = 0x8E;
 const BUTTON_ENTRY: usize = 18;
 const MAX_BUTTONS: usize = 36;
@@ -45,6 +46,41 @@ pub struct Highlight {
     /// The first `button_count` entries of the table (button group 1, the
     /// entries libdvdnav uses).
     pub buttons: Vec<PciButton>,
+    /// Buttons of every group: `groups[g]` holds `button_count` entries of
+    /// group `g + 1` (the table is split evenly between the groups).
+    pub groups: Vec<Vec<PciButton>>,
+    /// Colour table: `color_table[n - 1]` is `[selection, action]` for
+    /// colour group `n`. Each word holds four colour indices in the top 16
+    /// bits and four contrasts in the low 16 bits, pixel code 3 first.
+    pub color_table: [[u32; 2]; 3],
+}
+
+impl Highlight {
+    /// Index into [`Highlight::groups`] of the group meant for full-frame
+    /// display (display type bit 2, "normal"; bits 1 and 0 are letterbox and
+    /// pan-scan); the first group when no group says so.
+    pub fn display_group(&self) -> usize {
+        let count = usize::from(self.group_count).clamp(1, 3);
+        (0..count)
+            .find(|&g| self.group_display_types[g] & 0x04 != 0)
+            .unwrap_or(0)
+            .min(self.groups.len().saturating_sub(1))
+    }
+
+    /// Buttons of the group chosen by [`Highlight::display_group`].
+    pub fn display_buttons(&self) -> &[PciButton] {
+        self.groups
+            .get(self.display_group())
+            .map_or(&self.buttons, |g| g)
+    }
+
+    /// The HLI without its status, for comparing consecutive VOBUs.
+    pub fn same_content(&self, other: &Highlight) -> bool {
+        Highlight {
+            status: other.status,
+            ..self.clone()
+        } == *other
+    }
 }
 
 /// One button table entry.
@@ -91,21 +127,32 @@ pub fn parse_pci(d: &[u8]) -> Option<Pci> {
 fn parse_highlight(d: &[u8], status: u8) -> Option<Highlight> {
     let mode = u16_at(d, HLI + 0x0E)?;
     let button_count = *d.get(HLI + 0x11)?;
-    let count = usize::from(button_count).min(MAX_BUTTONS);
-    let buttons = (0..count)
-        .map(|i| {
-            parse_button(
-                d.get(BUTTON_TABLE + i * BUTTON_ENTRY..)?
-                    .get(..BUTTON_ENTRY)?,
-            )
+    let group_count = ((mode >> 12) & 0x03) as u8;
+    let per_group = MAX_BUTTONS / usize::from(group_count).clamp(1, 3);
+    let count = usize::from(button_count).min(per_group);
+    let groups = (0..usize::from(group_count).clamp(1, 3))
+        .map(|g| {
+            (0..count)
+                .map(|i| {
+                    let at = BUTTON_TABLE + (g * per_group + i) * BUTTON_ENTRY;
+                    parse_button(d.get(at..at + BUTTON_ENTRY)?)
+                })
+                .collect::<Option<Vec<_>>>()
         })
         .collect::<Option<Vec<_>>>()?;
+    let mut color_table = [[0u32; 2]; 3];
+    for (n, entry) in color_table.iter_mut().enumerate() {
+        *entry = [
+            u32_at(d, COLOR_TABLE + n * 8)?,
+            u32_at(d, COLOR_TABLE + n * 8 + 4)?,
+        ];
+    }
     Some(Highlight {
         status,
         start_ptm: u32_at(d, HLI + 0x02)?,
         end_ptm: u32_at(d, HLI + 0x06)?,
         button_select_end_ptm: u32_at(d, HLI + 0x0A)?,
-        group_count: ((mode >> 12) & 0x03) as u8,
+        group_count,
         group_display_types: [
             ((mode >> 8) & 7) as u8,
             ((mode >> 4) & 7) as u8,
@@ -116,7 +163,9 @@ fn parse_highlight(d: &[u8], status: u8) -> Option<Highlight> {
         numeric_select_count: *d.get(HLI + 0x12)?,
         forced_select: *d.get(HLI + 0x14)?,
         forced_action: *d.get(HLI + 0x15)?,
-        buttons,
+        buttons: groups[0].clone(),
+        groups,
+        color_table,
     })
 }
 

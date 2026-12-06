@@ -24,6 +24,18 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Walk the VOBs into a work directory: segment program streams, button
+    /// sets, overlay images and VobSub pairs (resumes a previous run).
+    Extract {
+        /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
+        source: PathBuf,
+        /// Work directory to fill.
+        #[arg(long, default_value = "work")]
+        out: PathBuf,
+        /// Check every segment with ffprobe (needs ffprobe on PATH).
+        #[arg(long)]
+        probe: bool,
+    },
     /// Run scenario scripts through the navigation VM and write JSONL traces.
     Trace {
         /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
@@ -46,6 +58,13 @@ enum Command {
 fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
         Command::Inspect { path, json } => commands::inspect::run(&path, json),
+        Command::Extract { source, out, probe } => {
+            commands::extract::run(&commands::extract::ExtractOptions {
+                source: &source,
+                out: &out,
+                probe,
+            })
+        }
         Command::Trace {
             source,
             scenarios,

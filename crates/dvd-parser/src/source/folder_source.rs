@@ -2,11 +2,14 @@
 //!
 //! File names are matched case-insensitively, since discs copied on
 //! case-sensitive systems often end up as `video_ts/vts_01_0.ifo`.
+//! The last file read stays open, so pack-by-pack walking of a VOB does not
+//! reopen the file for every read.
 
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use super::DvdSource;
 use crate::error::{ParseError, Result};
@@ -15,10 +18,21 @@ use crate::error::{ParseError, Result};
 const VIDEO_TS: &str = "VIDEO_TS";
 
 /// A DVD source backed by a `VIDEO_TS` directory.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct FolderSource {
     /// Upper-case file name to its real path on disk.
     files: BTreeMap<String, PathBuf>,
+    /// The most recently read file: upper-case name, handle and size.
+    open_file: Mutex<Option<(String, File, u64)>>,
+}
+
+impl Clone for FolderSource {
+    fn clone(&self) -> Self {
+        Self {
+            files: self.files.clone(),
+            open_file: Mutex::new(None),
+        }
+    }
 }
 
 impl FolderSource {
@@ -39,7 +53,10 @@ impl FolderSource {
                 files.insert(entry.0.to_ascii_uppercase(), entry.1);
             }
         }
-        Ok(Self { files })
+        Ok(Self {
+            files,
+            open_file: Mutex::new(None),
+        })
     }
 
     fn path_of(&self, name: &str) -> Result<&PathBuf> {
@@ -64,17 +81,29 @@ impl DvdSource for FolderSource {
     }
 
     fn read_at(&self, name: &str, offset: u64, buf: &mut [u8]) -> Result<()> {
-        let size = self.file_size(name)?;
+        let key = name.to_ascii_uppercase();
+        // A poisoned lock only means another reader panicked; the cache is
+        // still a plain handle, so keep using it.
+        let mut cache = self.open_file.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.as_ref().is_none_or(|(open, _, _)| *open != key) {
+            let file = File::open(self.path_of(name)?).map_err(|e| ParseError::io(name, e))?;
+            let size = file.metadata().map_err(|e| ParseError::io(name, e))?.len();
+            *cache = Some((key, file, size));
+        }
+        let Some((_, file, size)) = cache.as_mut() else {
+            return Err(ParseError::FileNotFound {
+                file: name.to_owned(),
+            });
+        };
         let end = offset.checked_add(buf.len() as u64);
-        if end.is_none_or(|end| end > size) {
+        if end.is_none_or(|end| end > *size) {
             return Err(ParseError::OutOfBounds {
                 file: name.to_owned(),
                 offset,
                 len: buf.len() as u64,
-                size,
+                size: *size,
             });
         }
-        let mut file = File::open(self.path_of(name)?).map_err(|e| ParseError::io(name, e))?;
         file.seek(SeekFrom::Start(offset))
             .and_then(|_| file.read_exact(buf))
             .map_err(|e| ParseError::io(name, e))

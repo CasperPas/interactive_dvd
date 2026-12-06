@@ -9,3 +9,10 @@ description = "InterDVD: dvd-spu library"
 
 [lints]
 workspace = true
+
+[dependencies]
+crc32fast = "1.5.6"
+dvd-parser = { workspace = true }
+png = "0.18.1"
+thiserror = { workspace = true }
+

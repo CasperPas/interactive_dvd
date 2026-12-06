@@ -15,4 +15,6 @@ anyhow = { workspace = true }
 clap = { workspace = true }
 dvd-core = { workspace = true }
 dvd-parser = { workspace = true }
+dvd-spu = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }

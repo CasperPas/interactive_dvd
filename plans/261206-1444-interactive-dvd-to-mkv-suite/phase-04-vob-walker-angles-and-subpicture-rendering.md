@@ -1,6 +1,6 @@
 ---
 title: "Phase 4: VOB Walker, Angles and Subpicture Rendering"
-status: todo
+status: in-progress
 priority: P1
 effort: "2.5w"
 dependencies: [2]
@@ -21,11 +21,11 @@ and render menu subpictures into base/select/action PNGs.
 
 ## Requirements
 
-- [ ] Every unique (domain, VOB ID, Cell ID) extracted exactly once, however many PGCs reference it
-- [ ] Interleaved (multi-angle) units routed to the right cell by the VOB/Cell ID in each NAV pack
-- [ ] Button sets carry validity times relative to their cell start, not absolute PTS
-- [ ] Highlights rendered exactly as a player would: same pixels as the base subpicture, recoloured inside the button rect
-- [ ] Extraction is streaming: constant memory, progress events, resumable per segment
+- [x] Every unique (domain, VOB ID, Cell ID) extracted exactly once, however many PGCs reference it
+- [ ] Interleaved (multi-angle) units routed to the right cell by the VOB/Cell ID in each NAV pack (implemented and tested on synthetic packs only; no multi-angle disc yet)
+- [x] Button sets carry validity times relative to their cell start, not absolute PTS
+- [x] Highlights rendered exactly as a player would: same pixels as the base subpicture, recoloured inside the button rect (selection colours matched VLC on the corpus; action colours checked by eye)
+- [x] Extraction is streaming: constant memory, progress events, resumable per segment
 
 ## Architecture
 
@@ -88,13 +88,13 @@ Rules
 
 ## Todo
 
-- [ ] Pack, PCI and DSI parsing
-- [ ] Segment plan and cell extractor
-- [ ] Button set collection
-- [ ] SPU demux, decode, palette
-- [ ] Button set rendering and overlays.zip
-- [ ] VobSub writer
-- [ ] `extract` command, tests, golden images
+- [x] Pack, PCI and DSI parsing
+- [x] Segment plan and cell extractor
+- [x] Button set collection
+- [x] SPU demux, decode, palette
+- [x] Button set rendering and overlays.zip
+- [x] VobSub writer
+- [x] `extract` command, tests, golden images
 
 ## Success Criteria
 
@@ -115,6 +115,23 @@ Rules
 
 Pack and SPU parsers treat sizes and offsets as untrusted; RLE output is clamped to the
 display area; zip entry names are generated, never taken from input.
+
+## Completion Notes (2026-12-07)
+
+Closed as **angles unverified**: everything is implemented and the corpus disc passes, but the
+corpus has no multi-angle disc, so angle routing is proven on synthetic packs only and the
+multi-angle success criterion stays open (see `backlog.md`).
+
+- Corpus disc (NEF Adv): 49 unique cells in 13 segments, written sectors equal the C_ADT totals
+  in every domain, no cell written twice, every segment starts with a NAV pack; title segments are
+  byte-identical to the source VOBs; 9 button sets, 27 deduplicated overlay images.
+- Menu rendering: selection highlight of menu `vts1m/v1c1` buttons 1 and 2 matched a VLC screen
+  capture (mean difference 1.4/255 in the highlight); other menus and action colours judged by eye.
+  Goldens live outside the repo (`IDVD_GOLDEN_DIR`).
+- VobSub: `vts2t` stream 0 written as `.idx`/`.sub`, muxed by ffmpeg into MKV (CodecPrivate carries
+  the palette) and rendered by mpv like ffmpeg's `-ifo_palette` reference.
+- Not verified: angles on a real disc; button data against the oracle (the oracle does not dump
+  highlight data yet).
 
 ## Next Steps
 
