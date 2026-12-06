@@ -1,6 +1,6 @@
 ---
 title: "Phase 2: Source Reader and IFO Parser"
-status: todo
+status: completed
 priority: P1
 effort: "1.5w"
 dependencies: [1]
@@ -21,11 +21,11 @@ Pure-Rust reading of a DVD-Video source (folder or ISO image) and full parsing o
 
 ## Requirements
 
-- [ ] One `DvdSource` trait: list `VIDEO_TS` files, read a file by name at an offset, read sectors of a logical title/menu VOB set
-- [ ] Folder backend and ISO 9660 backend; UDF-only image returns a clear error
-- [ ] `.BUP` used automatically when an `.IFO` is missing or fails validation
-- [ ] All tables needed by later phases parsed (list below)
-- [ ] No panics on malformed input: every offset bounds-checked, errors carry file name and offset
+- [x] One `DvdSource` trait: list `VIDEO_TS` files, read a file by name at an offset, read sectors of a logical title/menu VOB set
+- [x] Folder backend and ISO 9660 backend; UDF-only image returns a clear error
+- [x] `.BUP` used automatically when an `.IFO` is missing or fails validation
+- [x] All tables needed by later phases parsed (list below)
+- [x] No panics on malformed input: every offset bounds-checked, errors carry file name and offset
 
 ## Architecture
 
@@ -77,12 +77,12 @@ Commands stay as raw `[u8; 8]` here; decoding belongs to phase 3.
 
 ## Todo
 
-- [ ] Byte reader, BCD time
-- [ ] Source trait, folder and ISO backends, VOB set
-- [ ] VMGI, VTSI, PGC, address tables, attributes
-- [ ] BUP fallback and validation
-- [ ] `inspect` command (tree and JSON)
-- [ ] Fixture tests and corpus test
+- [x] Byte reader, BCD time
+- [x] Source trait, folder and ISO backends, VOB set
+- [x] VMGI, VTSI, PGC, address tables, attributes
+- [x] BUP fallback and validation
+- [x] `inspect` command (tree and JSON)
+- [x] Fixture tests and corpus test
 
 ## Success Criteria
 

@@ -9,3 +9,9 @@ description = "InterDVD: dvd-packer-cli binary"
 
 [lints]
 workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+dvd-parser = { workspace = true }
+serde_json = { workspace = true }
