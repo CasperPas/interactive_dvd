@@ -1,0 +1,18 @@
+# Disc-oriented scenario: arrow keys on the first menu, then every button
+# of the menu reached (one run per button), then the first button of the
+# menu that follows, so submenus two levels deep are exercised.
+start
+wait-buttons
+down
+down
+right
+left
+up
+for-each-button
+activate
+wait-buttons
+select 1
+activate
+wait-buttons
+wait-still
+wait-cell-end

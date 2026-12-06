@@ -76,6 +76,19 @@ random/shuffle draws (default 0) and `--registers` adds the 16 GPRMs to every li
 grammar and every trace field are documented in the `dvd_core::trace` module docs
 (`cargo doc -p dvd-core --open`).
 
+Trace parity (dev only): `tools/oracle/` holds a libdvdnav-based reference that writes the same
+traces. It is GPL-linked, outside the workspace and never shipped; see
+[tools/oracle/README.md](tools/oracle/README.md) to build it under MSYS2. Then run both sides and
+diff the normalised traces (generic set by default; `crates/dvd-core/tests/disc_scenarios` holds
+deeper menu and chapter scenarios):
+
+```sh
+python tools/trace-diff.py /path/to/VIDEO_TS [SCENARIO.txt | DIR]... [--out traces/parity]
+```
+
+A difference fails the run unless the scenario file declares it with `# accept-diff <label-glob>
+<reason>`.
+
 Licence gate (must pass before any release):
 
 ```sh

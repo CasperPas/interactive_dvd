@@ -49,8 +49,8 @@ VM with oracle, extraction, mux, player core, then the two GUIs.
 |---|-------|--------|
 | 1 | [Workspace Setup and Risk Spikes](./phase-01-start.md) | Completed |
 | 2 | [Source Reader and IFO Parser](./phase-02-source-reader-and-ifo-parser.md) | Completed |
-| 3 | [VM Decoder, Interpreter and Trace Oracle](./phase-03-vm-decoder-interpreter-and-trace-oracle.md) | In progress |
-| 4 | [VOB Walker, Angles and Subpicture Rendering](./phase-04-vob-walker-angles-and-subpicture-rendering.md) | Pending |
+| 3 | [VM Decoder, Interpreter and Trace Oracle](./phase-03-vm-decoder-interpreter-and-trace-oracle.md) | Completed |
+| 4 | [VOB Walker, Angles and Subpicture Rendering](./phase-04-vob-walker-angles-and-subpicture-rendering.md) | In progress |
 | 5 | [Encode, Measure, Manifest and Mux](./phase-05-encode-measure-manifest-and-mux.md) | Pending |
 | 6 | [Player Core](./phase-06-player-core.md) | Pending |
 | 7 | [Packer GUI](./phase-07-packer-gui.md) | Pending |

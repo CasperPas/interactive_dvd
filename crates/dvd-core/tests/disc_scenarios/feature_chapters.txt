@@ -1,0 +1,25 @@
+# Disc-oriented scenario: written for discs whose first menu button opens a
+# multi-chapter title (the corpus disc's 37-chapter feature). Chapter skips
+# both ways inside that title, root menu and resume mid-title, then the
+# title menu key and its second button.
+start
+wait-buttons
+select 1
+activate
+wait-title
+next-chapter
+next-chapter
+next-chapter
+prev-chapter
+prev-chapter
+wait-cell-end
+menu root
+wait-buttons
+resume
+wait-cell-end
+menu title
+wait-buttons
+down
+activate
+wait-title
+wait-cell-end

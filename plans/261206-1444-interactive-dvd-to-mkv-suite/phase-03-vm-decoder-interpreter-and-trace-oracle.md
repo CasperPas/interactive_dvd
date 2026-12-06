@@ -1,6 +1,6 @@
 ---
 title: "Phase 3: VM Decoder, Interpreter and Trace Oracle"
-status: todo
+status: completed
 priority: P1
 effort: "2.5w"
 dependencies: [2]
@@ -24,7 +24,7 @@ This is the highest-fidelity-risk phase.
 - [x] Every command keeps `raw` hex beside the decoded form; decode is total (unknown patterns become `Unknown { raw }`, never a panic)
 - [x] Interpreter is pure and event-driven: no I/O, no clock, no mpv; same code runs in the CLI and the player
 - [x] `dvd-packer-cli trace` runs a scripted input sequence and writes a JSONL trace
-- [ ] Dev-only oracle produces the same trace format from libdvdnav
+- [x] Dev-only oracle produces the same trace format from libdvdnav
 
 ## Architecture
 
@@ -100,8 +100,8 @@ next/prev chapter, menu call and resume) plus per-disc ones.
 - [x] Registers, state, interpreter, PGC playback
 - [x] User operations and resume
 - [x] `trace` command and scenarios
-- [ ] libdvdnav oracle
-- [ ] Trace parity on the corpus
+- [x] libdvdnav oracle
+- [x] Trace parity on the corpus
 
 ## Success Criteria
 

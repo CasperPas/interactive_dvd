@@ -57,6 +57,18 @@ fn generic_scenarios_parse() {
 }
 
 #[test]
+fn disc_scenarios_parse() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/disc_scenarios");
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let scenario = parse_scenario(&name, &std::fs::read_to_string(&path).unwrap())
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(scenario.steps[0].step, Step::Event(Event::Start), "{name}");
+    }
+}
+
+#[test]
 fn scenario_syntax_and_errors() {
     let s = parse_scenario(
         "x",
