@@ -152,8 +152,10 @@ jobs:
           Packages of InterDVD (player, packer window, command-line packer).
 
           - Windows (.zip portable, .msi per-user install): tested on Windows 11.
-          - macOS universal .dmg: **unverified** (made by CI, not yet run by a person);
-            signed ad hoc, not notarised: open with right-click > Open the first time.
+          - macOS .dmg: the Apple Silicon build was made and run on an M5 Pro (macOS 27.0.1);
+            the universal (Apple Silicon and Intel) build is **unverified**. Signed ad hoc, not
+            notarised: the first start is blocked, so open the app, then use System Settings >
+            Privacy & Security > Open Anyway.
           - Linux .AppImage: **unverified** (made by CI, not run).
 
           Packing needs ffmpeg installed separately; it is not bundled. libmpv ships as
