@@ -8,6 +8,9 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
 use anyhow::{Context, anyhow};
 use clap::Parser;
 use dvd_mpv_sys::MpvLibrary;
@@ -106,6 +109,10 @@ fn run_window(
 /// Runs the window on macOS. The event loop is built here instead of inside
 /// `eframe::run_native`, so the open-document hook can be added to winit's
 /// application delegate (created with the loop) before the loop starts.
+///
+/// `eframe::create_native` keeps a failure from the app creator inside the
+/// app and `run_app` then returns `Ok`, so the error is kept here and
+/// returned after the loop ends. `main` shows it in a dialog.
 #[cfg(target_os = "macos")]
 fn run_window(
     options: eframe::NativeOptions,
@@ -115,6 +122,16 @@ fn run_window(
     let event_loop = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event()
         .build()
         .map_err(|e| anyhow!("window: {e}"))?;
+    let reached = Rc::new(Cell::new(false));
+    let creation_error: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let create_side = create;
+    let (reached_side, error_side) = (reached.clone(), creation_error.clone());
+    let create: eframe::AppCreator<'_> = Box::new(move |cc: &eframe::CreationContext<'_>| {
+        reached_side.set(true);
+        create_side(cc).inspect_err(|e| {
+            *error_side.borrow_mut() = Some(error_chain_text(e.as_ref()));
+        })
+    });
     let mut app = eframe::create_native("InterDVD Player", options, create, &event_loop);
     let hook_side = open_requests.clone();
     if let Err(e) = dvd_mpv_sys::macos_open_urls::install(Box::new(move |paths| {
@@ -124,5 +141,27 @@ fn run_window(
     }
     event_loop
         .run_app(&mut app)
-        .map_err(|e| anyhow!("window: {e}"))
+        .map_err(|e| anyhow!("window: {e}"))?;
+    if let Some(text) = creation_error.borrow_mut().take() {
+        return Err(anyhow!(text));
+    }
+    if !reached.get() {
+        return Err(anyhow!("the window could not be created"));
+    }
+    Ok(())
+}
+
+/// The message of an error and of its causes, joined with `: `. The error
+/// from the app creator is boxed, which keeps the causes reachable only
+/// through `source`.
+#[cfg(target_os = "macos")]
+fn error_chain_text(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(next) = cause {
+        text.push_str(": ");
+        text.push_str(&next.to_string());
+        cause = next.source();
+    }
+    text
 }
