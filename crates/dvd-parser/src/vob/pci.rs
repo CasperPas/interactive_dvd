@@ -161,8 +161,9 @@ fn parse_highlight(d: &[u8], status: u8) -> Option<Highlight> {
         button_offset: *d.get(HLI + 0x10)?,
         button_count,
         numeric_select_count: *d.get(HLI + 0x12)?,
-        forced_select: *d.get(HLI + 0x14)?,
-        forced_action: *d.get(HLI + 0x15)?,
+        // Button numbers are six bits wide; the upper bits are reserved.
+        forced_select: *d.get(HLI + 0x14)? & 0x3f,
+        forced_action: *d.get(HLI + 0x15)? & 0x3f,
         buttons: groups[0].clone(),
         groups,
         color_table,

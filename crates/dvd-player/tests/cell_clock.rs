@@ -119,6 +119,28 @@ fn jumping_to_the_armed_next_cell_mid_cell_still_seeks() {
 }
 
 #[test]
+fn disarming_play_through_stops_at_the_cell_end_and_seeks_on() {
+    let mut clock = CellClock::default();
+    clock.begin(span("c1", 0.0, 100.0), 0.0);
+    clock.on_restart();
+    let next = span("c2", 100.0, 200.0);
+    assert_eq!(
+        clock.set_play_through(Some(next.clone())),
+        Some(200.0 - END_MARGIN)
+    );
+    // The stop moves back to the current cell's own end.
+    assert_eq!(clock.set_play_through(None), Some(100.0 - END_MARGIN));
+    // Even if mpv is a frame past it already, that is not a crossing; the
+    // cell ends when mpv stops, and the next cell starts with a seek.
+    assert!(!clock.on_time(100.01));
+    assert!(clock.on_eof(true, Some(100.01)));
+    assert!(matches!(
+        clock.begin(next, 0.0),
+        CellStart::Seek { to: 100.0, .. }
+    ));
+}
+
+#[test]
 fn a_non_adjacent_next_cell_is_not_played_through() {
     let mut clock = CellClock::default();
     clock.begin(span("c1", 0.0, 10.0), 0.0);

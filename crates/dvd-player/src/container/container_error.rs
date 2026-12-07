@@ -19,6 +19,9 @@ pub enum ContainerError {
     Image { name: String, message: String },
     #[error("manifest.json is not a valid manifest: {0}")]
     Manifest(#[from] serde_json::Error),
+    /// The manifest contradicts itself or the file; every problem found.
+    #[error("manifest.json has {} problem(s)", .0.len())]
+    InvalidManifest(Vec<String>),
 }
 
 impl ContainerError {

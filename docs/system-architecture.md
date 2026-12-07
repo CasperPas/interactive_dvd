@@ -266,7 +266,8 @@ Rules for the model
 
 **Runtime loop**
 
-1. Tag present: load manifest and overlays. Initialise GPRM 0..15 to 0 and SPRM to defaults.
+1. Tag present: load manifest and overlays and validate the manifest against the file (the packer's checks;
+   any 1.x version). Any problem: plain playback with a notice, the problems in the log. Initialise GPRM 0..15 to 0 and SPRM to defaults.
 2. Run the first-play PGC pre-commands.
 3. Enter a PGC cell: seek exactly to the cell's timeline range, then select tracks from `tracks[domain]` and
    the PGC maps (a track switch before the seek makes mpv's refresh seek collide with it: video decodes
@@ -284,6 +285,8 @@ Rules for the model
 - **Track ids:** resolved from `track-list` (section 4) whenever mpv updates it.
 - **Play-through:** when the VM goes straight to the cell that follows on the timeline, mpv's `end` moves to
   that cell's stop and the cell end is the time reaching the next cell's first frame (no seek, no gap).
+  Not while a GPRM is in counter mode or the navigation timer runs: the VM's choice can then still change,
+  so mpv stops at the cell end and the next cell starts with a seek.
 - **Early video end:** menu cells often hold one video frame for the whole cell and have no audio, so mpv
   reaches `end` right after showing it. The player holds that frame for the rest of the cell's duration
   before the cell ends. `eof-reached` only counts after the cell's seek has completed.

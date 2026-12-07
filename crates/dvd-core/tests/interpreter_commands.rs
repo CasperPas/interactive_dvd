@@ -80,6 +80,21 @@ fn gprm_counter_mode_counts_reported_seconds() {
 }
 
 #[test]
+fn counters_and_the_navigation_timer_make_the_state_time_dependent() {
+    let time_dependent = |commands: &[&str]| {
+        let (vm, _) = started(disc(&[commands, &[JUMP_TT_1]].concat(), &[]));
+        vm.state().registers.is_time_dependent()
+    };
+    let (counter_on, counter_off) = ("5300000a00810000", "5300000000010000");
+    let (timer_on, timer_off) = ("5200001e00030000", "5200000000000000");
+    assert!(!time_dependent(&[]));
+    assert!(time_dependent(&[counter_on]));
+    assert!(!time_dependent(&[counter_on, counter_off]));
+    assert!(time_dependent(&[timer_on]));
+    assert!(!time_dependent(&[timer_on, timer_off]));
+}
+
+#[test]
 fn set_system_family_writes_its_sprms() {
     let fp = [
         "5100008182000000",

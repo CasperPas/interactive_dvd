@@ -7,6 +7,8 @@
 
 pub mod cell_clock;
 mod runtime;
+#[cfg(test)]
+mod runtime_lookahead_tests;
 mod runtime_menus;
 mod runtime_timing;
 mod runtime_tracks;

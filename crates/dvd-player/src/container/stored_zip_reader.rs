@@ -85,6 +85,11 @@ impl StoredZip {
         Ok(Self { data, entries })
     }
 
+    /// Names of the usable (stored) entries.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.entries.keys().map(String::as_str)
+    }
+
     /// The bytes of entry `name`, checked against its CRC-32.
     pub fn read(&self, name: &str) -> Result<&[u8], ContainerError> {
         let e = self

@@ -21,6 +21,8 @@ Reference for files written by `dvd-packer-cli pack` and read by `dvd-player`. S
   first cell of the program, end at the end of its last cell. Parts of different titles that start at the
   same time (titles sharing cells) are one chapter named `Title 2, Chapter 2 / Title 3, Chapter 1`. The
   interactive player uses `titles[].ptt`, not the chapters.
+- The player accepts any 1.x version. It checks the manifest against the file with the packer's validator
+  (`crates/dvd-core/src/manifest/validate.rs`); if anything is wrong the file plays without menus.
 
 ## Keys
 
@@ -85,7 +87,8 @@ Reference for files written by `dvd-packer-cli pack` and read by `dvd-player`. S
   (8 bytes hex) beside the decoded form.
 - `button_sets[]`: buttons valid on cell `ref` during `[from, to)` seconds **relative to the cell
   start**. `rect` is `[x0, y0, x1, y1]` inclusive, already in **output** pixels. `base`, `select` and
-  `action` name PNGs in `overlays.zip` (source pixels, mapped through `domains[d].overlay`).
+  `action` name PNGs in `overlays.zip` (source pixels, mapped through `domains[d].overlay`). Button
+  numbers and the number of buttons are at most 63 (SPRM 8 has six bits for them).
 
 ### How a player finds media
 

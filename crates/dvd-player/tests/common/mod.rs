@@ -67,6 +67,39 @@ pub fn pgc_with_cells(domain: &str, cells: &[(&str, BlockMode, BlockType)]) -> P
     }
 }
 
+/// A complete, valid manifest: first play jumps to title 1, one cell of one
+/// second. Video is track 1; no other tracks, no overlay images.
+pub fn playable_manifest() -> Manifest {
+    let mut m = manifest_with_timeline(&[("vts1t/v1c1", 0.0, 1.0)]);
+    m.timeline_unit = TimelineUnit::Seconds;
+    m.video = Some(VideoInfo {
+        track: 1,
+        storage: [720, 480],
+        dar: "16:9".to_owned(),
+        standard: "NTSC".to_owned(),
+    });
+    let mut first_play = pgc_with_cells("fp", &[]);
+    first_play.pre = vec![VmCommand::from_hex("3002000000010000").expect("JumpTT 1")];
+    m.pgcs.insert(FIRST_PLAY_KEY.to_owned(), first_play);
+    m.first_play_pgc = Some(FIRST_PLAY_KEY.to_owned());
+    let cell = ("vts1t/v1c1", BlockMode::Normal, BlockType::None);
+    m.pgcs
+        .insert(title_pgc_key(1, 1), pgc_with_cells("vts1t", &[cell]));
+    m.domains.insert("vts1t".to_owned(), DomainInfo::default());
+    m.titles.push(Title {
+        ttn: 1,
+        vts: 1,
+        vts_ttn: 1,
+        angles: 1,
+        ptt: vec![PartOfTitle {
+            pgc: title_pgc_key(1, 1),
+            pg: 1,
+        }],
+        skipped: false,
+    });
+    m
+}
+
 /// A manifest whose timeline holds `ranges` (cell_ref, start, end).
 pub fn manifest_with_timeline(ranges: &[(&str, f64, f64)]) -> Manifest {
     let mut m = Manifest::empty();

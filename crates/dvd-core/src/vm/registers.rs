@@ -12,6 +12,8 @@ use super::command_ast::Operand;
 
 pub const GPRM_COUNT: usize = 16;
 pub const SPRM_COUNT: usize = 24;
+/// Highest button number SPRM 8 can hold (bits 15..10).
+pub const MAX_BUTTON: u8 = 0x3f;
 
 /// SPRM numbers used by the interpreter.
 pub mod sprm {
@@ -97,6 +99,13 @@ impl Registers {
     /// True when GPRM `n` is in counter mode.
     pub fn is_counter(&self, n: usize) -> bool {
         self.counter_mode.get(n).copied().unwrap_or(false)
+    }
+
+    /// True while the registers can change by time alone: a GPRM is in
+    /// counter mode, or the navigation timer (SPRM 9) is set. What the VM
+    /// does at a later moment cannot be predicted from the state then.
+    pub fn is_time_dependent(&self) -> bool {
+        self.counter_mode.contains(&true) || self.sprm(sprm::NAV_TIMER) != 0
     }
 
     /// All sixteen GPRM values as currently read.

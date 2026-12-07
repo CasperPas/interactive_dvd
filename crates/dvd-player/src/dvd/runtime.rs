@@ -284,7 +284,14 @@ impl DvdRuntime {
 
     /// The cell the VM plays next when the current one ends, if it goes
     /// there directly from its start (no still, no stop in between).
-    fn lookahead(&self) -> Option<CellSpan> {
+    ///
+    /// `None` also while a counter register or the navigation timer runs:
+    /// the VM may then decide differently at the real cell end, so mpv must
+    /// stop there instead of showing the start of a wrongly predicted cell.
+    pub(super) fn lookahead(&self) -> Option<CellSpan> {
+        if self.vm.state().registers.is_time_dependent() {
+            return None;
+        }
         let mut probe = self.vm.clone();
         for action in probe.step(Event::CellEnd) {
             match action {

@@ -61,7 +61,8 @@ option; the work folder is `out.work` next to the output unless `--work <folder>
 ## Playing
 
 Open **InterDVD Player** and drop a file on the window, or click **Open a file**. Packed DVD files start
-like the disc (warning screens, then the menu); other files play straight away.
+like the disc (warning screens, then the menu); other files play straight away. If a packed file's menu
+data is damaged, the player says so and plays it without menus.
 
 The controls float over the bottom of the video and hide after 2.5 seconds without mouse or key input;
 move the mouse to bring them back. The title bar at the top hides with them: drag it to move the window,

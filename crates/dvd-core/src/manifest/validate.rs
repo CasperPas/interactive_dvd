@@ -1,17 +1,20 @@
-//! Checks a final manifest before it is written into a pack.
+//! Checks a final manifest: the packer before writing it into a pack, the
+//! player before trusting the one it read from a file.
 //!
-//! - format version and timeline unit (seconds);
+//! - format version ([`validate`] only) and timeline unit (seconds);
 //! - every timeline range is finite and non-empty;
 //! - every PGC cell and button set refers to a timeline unit;
 //! - PGC links and chapters name existing PGCs and programs;
 //! - every track number exists in the file and is used once;
+//! - every button number fits SPRM 8;
 //! - every overlay image named exists in `overlays.zip`;
 //! - a VM dry run from first play reaches a still, a menu or a title.
 
 use std::collections::BTreeSet;
 
 use super::timeline::TimelineUnit;
-use super::{FORMAT_VERSION, Manifest};
+use super::{ButtonSet, FORMAT_VERSION, Manifest};
+use crate::vm::registers::MAX_BUTTON;
 
 /// Facts about the output file the manifest is checked against; `None`
 /// skips the corresponding check.
@@ -23,12 +26,22 @@ pub struct ValidationContext<'a> {
     pub track_numbers: Option<&'a BTreeSet<u32>>,
 }
 
-/// Returns every problem found; an empty list means the manifest is valid.
+/// Checks a manifest this program wrote: its version must be exactly
+/// [`FORMAT_VERSION`]. Returns every problem found; an empty list means the
+/// manifest is valid.
 pub fn validate(m: &Manifest, ctx: &ValidationContext<'_>) -> Vec<String> {
     let mut issues = Vec::new();
     if m.format_version != FORMAT_VERSION {
         issues.push(format!("format_version is {:?}", m.format_version));
     }
+    issues.extend(validate_contents(m, ctx));
+    issues
+}
+
+/// [`validate`] without the version check, for readers that decide
+/// themselves which versions they accept.
+pub fn validate_contents(m: &Manifest, ctx: &ValidationContext<'_>) -> Vec<String> {
+    let mut issues = Vec::new();
     if m.timeline_unit != TimelineUnit::Seconds {
         issues.push("timeline is not in seconds".to_owned());
     }
@@ -39,6 +52,9 @@ pub fn validate(m: &Manifest, ctx: &ValidationContext<'_>) -> Vec<String> {
     }
     check_references(m, &mut issues);
     check_tracks(m, ctx, &mut issues);
+    for set in &m.button_sets {
+        check_button_numbers(set, &mut issues);
+    }
     if let Some(names) = ctx.overlay_names {
         for set in &m.button_sets {
             let images = set.base.iter().chain(
@@ -105,6 +121,35 @@ fn check_references(m: &Manifest, issues: &mut Vec<String>) {
                     title.ttn, part.pgc, part.pg
                 ));
             }
+        }
+    }
+}
+
+/// SPRM 8 holds the button number in six bits; a larger number would be cut
+/// when the VM stores it. Numbers that fit but name no button of the set are
+/// legal: the VM ignores them or selects button 1, and real discs have them.
+fn check_button_numbers(set: &ButtonSet, issues: &mut Vec<String>) {
+    let mut report = |what: String| {
+        issues.push(format!(
+            "button set of {}: {what}, the limit is {MAX_BUTTON}",
+            set.cell_ref
+        ));
+    };
+    if set.buttons.len() > usize::from(MAX_BUTTON) {
+        report(format!("{} buttons", set.buttons.len()));
+    }
+    for (name, n) in [
+        ("forced_select", set.forced_select),
+        ("forced_action", set.forced_action),
+    ] {
+        if n > MAX_BUTTON {
+            report(format!("{name} is {n}"));
+        }
+    }
+    for b in &set.buttons {
+        let nav = [b.nav.up, b.nav.down, b.nav.left, b.nav.right];
+        if let Some(n) = nav.into_iter().chain([b.id]).find(|&n| n > MAX_BUTTON) {
+            report(format!("button {} uses number {n}", b.id));
         }
     }
 }

@@ -1,8 +1,12 @@
 //! Matroska probing (tags, attachments, track order) and stored zips, on
 //! files built byte by byte.
 
+mod common;
+
 use std::path::PathBuf;
 
+use common::{button, button_set, playable_manifest};
+use dvd_core::manifest::{Manifest, VideoInfo};
 use dvd_player::container::{
     Detection, FORMAT_TAG, StoredZip, detect, probe_matroska, read_attachment,
 };
@@ -35,6 +39,11 @@ fn simple_tag(name: &str, value: &str) -> Vec<u8> {
 /// cluster, then Tags (one global, one track-bound) and Attachments, which
 /// only the SeekHead points to.
 fn sample_mkv(format: &str, manifest: &[u8]) -> Vec<u8> {
+    sample_mkv_with(format, manifest, &[])
+}
+
+/// [`sample_mkv`] with more attachments after the manifest.
+fn sample_mkv_with(format: &str, manifest: &[u8], extra_files: &[(&str, &[u8])]) -> Vec<u8> {
     let header = el(&[0x1A, 0x45, 0xDF, 0xA3], &el(&[0x42, 0x82], b"matroska"));
     let tracks = el(
         &[0x16, 0x54, 0xAE, 0x6B],
@@ -69,7 +78,12 @@ fn sample_mkv(format: &str, manifest: &[u8]) -> Vec<u8> {
             .concat(),
         )
     };
-    let attachments = el(&[0x19, 0x41, 0xA4, 0x69], &file("manifest.json", manifest));
+    let files: Vec<u8> = [("manifest.json", manifest)]
+        .iter()
+        .chain(extra_files)
+        .flat_map(|(name, data)| file(name, data))
+        .collect();
+    let attachments = el(&[0x19, 0x41, 0xA4, 0x69], &files);
     // SeekHead size is fixed (two Seek entries + CRC), so offsets are known.
     let seek = |id: &[u8], pos: u64| {
         el(
@@ -129,6 +143,65 @@ fn detection_falls_back_with_a_notice() {
     assert!(matches!(detect(&broken).0, Detection::Fallback { .. }));
     let text = temp_file("plain.txt", b"hello, not a video");
     assert!(matches!(detect(&text).0, Detection::Plain));
+}
+
+fn detect_manifest(name: &str, m: &Manifest, extra_files: &[(&str, &[u8])]) -> Detection {
+    let json = serde_json::to_vec(m).expect("json");
+    let bytes = sample_mkv_with(&m.format_version, &json, extra_files);
+    detect(&temp_file(name, &bytes)).0
+}
+
+#[test]
+fn a_valid_manifest_of_any_minor_version_loads() {
+    for version in ["1.1", "1.2"] {
+        let mut m = playable_manifest();
+        m.format_version = version.to_owned();
+        let d = detect_manifest(&format!("valid-{version}.mkv"), &m, &[]);
+        assert!(
+            matches!(d, Detection::Interactive(ref b) if b.format_version == version),
+            "{d:?}"
+        );
+    }
+}
+
+#[test]
+fn an_invalid_manifest_plays_without_menus() {
+    let broken: [fn(&mut Manifest); 5] = [
+        // A cell without a time range.
+        |m| m.timeline.clear(),
+        // A track the file does not have.
+        |m| m.video.as_mut().expect("video").track = 9,
+        |m| m.video = None::<VideoInfo>,
+        // A button number the highlight register cannot hold.
+        |m| m.button_sets[0].forced_select = 64,
+        // First play goes nowhere.
+        |m| m.pgcs.get_mut("fp").expect("first play").pre.clear(),
+    ];
+    for (n, change) in broken.into_iter().enumerate() {
+        let mut m = playable_manifest();
+        let mut set = button_set("vts1t/v1c1", None, vec![button(1, [0, 0, 9, 9])]);
+        (set.buttons[0].select, set.buttons[0].action) = (None, None);
+        m.button_sets.push(set);
+        change(&mut m);
+        let d = detect_manifest(&format!("invalid-{n}.mkv"), &m, &[]);
+        assert!(
+            matches!(d, Detection::Fallback { ref notice } if notice.contains("damaged")),
+            "case {n}: {d:?}"
+        );
+    }
+}
+
+#[test]
+fn an_overlay_image_missing_from_the_archive_is_an_invalid_manifest() {
+    let mut m = playable_manifest();
+    m.button_sets
+        .push(button_set("vts1t/v1c1", Some("base.png"), Vec::new()));
+    let archive = zip(&[("other.png", b"image", 0)]);
+    let d = detect_manifest("no-overlay.mkv", &m, &[("overlays.zip", &archive)]);
+    assert!(
+        matches!(d, Detection::Fallback { ref notice } if notice.contains("damaged")),
+        "{d:?}"
+    );
 }
 
 #[test]

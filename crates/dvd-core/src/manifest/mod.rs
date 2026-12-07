@@ -14,7 +14,8 @@
 //! [`apply_structure`] applies the packer's structure options (skipped
 //! titles/PGCs, retargeted first play), [`finalize`] adds the measured
 //! timeline, track numbers, button sets and output geometry, and
-//! [`validate`] checks the result before it is written.
+//! [`validate`] checks the result before it is written (readers check what
+//! they load with [`validate_contents`]).
 
 mod build_navigation;
 mod build_navigation_pgc;
@@ -44,7 +45,7 @@ pub use structure_options::{StructureError, StructureOptions, apply_structure};
 pub use timeline::{TimelineRange, TimelineUnit, timeline_key};
 pub use title::{PartOfTitle, Title};
 pub use tracks::{DomainInfo, DomainTracks};
-pub use validate::{ValidationContext, validate};
+pub use validate::{ValidationContext, validate, validate_contents};
 
 /// Format version written into every manifest.
 pub const FORMAT_VERSION: &str = "1.1";

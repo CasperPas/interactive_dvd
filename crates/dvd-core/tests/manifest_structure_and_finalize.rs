@@ -189,6 +189,61 @@ fn validation_accepts_a_consistent_manifest_and_names_problems() {
 }
 
 #[test]
+fn only_the_exact_check_refuses_another_minor_version() {
+    let mut m = finalize(disc(), inputs());
+    m.format_version = "1.2".to_owned();
+    let ctx = ValidationContext::default();
+    assert_eq!(validate(&m, &ctx), ["format_version is \"1.2\""]);
+    assert_eq!(validate_contents(&m, &ctx), Vec::<String>::new());
+}
+
+#[test]
+fn a_pack_with_tracks_left_out_is_valid() {
+    // The PGCs' stream maps still name the streams; the file and the track
+    // map do not hold them.
+    let mut m = finalize(disc(), inputs());
+    assert!(m.pgcs.values().any(|p| !p.audio_map.is_empty()));
+    m.tracks.clear();
+    let only_video = BTreeSet::from([1]);
+    let ctx = ValidationContext {
+        overlay_names: None,
+        track_numbers: Some(&only_video),
+    };
+    assert_eq!(validate(&m, &ctx), Vec::<String>::new());
+}
+
+#[test]
+fn button_numbers_must_fit_the_highlight_register() {
+    let ctx = ValidationContext::default();
+    let valid = finalize(disc(), inputs());
+    let issues_after = |change: fn(&mut ButtonSet)| {
+        let mut m = valid.clone();
+        change(&mut m.button_sets[0]);
+        validate(&m, &ctx)
+    };
+    // Six bits: 63 is fine everywhere, even where no such button exists.
+    let at_limit = issues_after(|s| {
+        s.forced_select = 63;
+        s.forced_action = 63;
+        s.buttons[0].nav.up = 63;
+        s.buttons = vec![s.buttons[0].clone(); 63];
+    });
+    assert_eq!(at_limit, Vec::<String>::new());
+    let over: [fn(&mut ButtonSet); 5] = [
+        |s| s.forced_select = 64,
+        |s| s.forced_action = 64,
+        |s| s.buttons[0].nav.right = 64,
+        |s| s.buttons[0].id = 64,
+        |s| s.buttons = vec![s.buttons[0].clone(); 64],
+    ];
+    for (n, change) in over.into_iter().enumerate() {
+        let issues = issues_after(change);
+        assert_eq!(issues.len(), 1, "case {n}: {issues:?}");
+        assert!(issues[0].contains("the limit is 63"), "{issues:?}");
+    }
+}
+
+#[test]
 fn overlay_rectangles_scale_with_the_picture() {
     let p = OverlayPlacement {
         source: [352, 240],

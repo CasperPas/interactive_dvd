@@ -1,17 +1,19 @@
 //! Interactive file detection: the `DVD_INTERACTIVE_FORMAT` tag, then the
-//! manifest and the overlay images it names, all held in memory.
+//! manifest (checked against the file) and the overlay images it names, all
+//! held in memory.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dvd_core::manifest::{Manifest, TimelineUnit};
+use dvd_core::manifest::{Manifest, ValidationContext, validate_contents};
 
 use super::container_error::ContainerError;
 use super::matroska_probe::{MatroskaInfo, probe_matroska, read_attachment};
 use super::overlay_images::{OverlayImage, decode_png};
 use super::stored_zip_reader::StoredZip;
+use crate::plog;
 
 /// Highest manifest major version this player understands.
 pub const SUPPORTED_FORMAT_MAJOR: u32 = 1;
@@ -80,6 +82,15 @@ fn interactive(path: &Path, info: &MatroskaInfo, version: &str) -> Detection {
     }
     match load(path, info, version) {
         Ok(bundle) => Detection::Interactive(Box::new(bundle)),
+        Err(ContainerError::InvalidManifest(issues)) => {
+            plog!("open", "manifest check: {} problem(s)", issues.len());
+            for issue in &issues {
+                plog!("open", "manifest check: {issue}");
+            }
+            Detection::Fallback {
+                notice: "The menu data in this file is damaged; playing without menus.".to_owned(),
+            }
+        }
         Err(e) => Detection::Fallback {
             notice: format!("Menus unavailable: {e}; playing without menus."),
         },
@@ -102,12 +113,38 @@ fn load(
             manifest.format_version
         )));
     }
-    if manifest.timeline_unit != TimelineUnit::Seconds || manifest.video.is_none() {
-        return Err(ContainerError::malformed(
-            "manifest has no measured timeline or video track",
-        ));
+    let names = image_names(&manifest);
+    let zip = if names.is_empty() {
+        None
+    } else {
+        let att = info
+            .attachment("overlays.zip")
+            .ok_or(ContainerError::MissingAttachment("overlays.zip"))?;
+        let data = read_attachment(path, att, MAX_OVERLAY_ARCHIVE_BYTES)?;
+        Some(StoredZip::open(data)?)
+    };
+    // The major version was checked above; minor versions may differ, so
+    // only the contents are checked.
+    let overlay_names = zip
+        .iter()
+        .flat_map(StoredZip::names)
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    let track_numbers = info.track_numbers.iter().copied().collect::<BTreeSet<_>>();
+    let issues = validate_contents(
+        &manifest,
+        &ValidationContext {
+            overlay_names: Some(&overlay_names),
+            track_numbers: Some(&track_numbers),
+        },
+    );
+    if !issues.is_empty() {
+        return Err(ContainerError::InvalidManifest(issues));
     }
-    let images = load_overlays(path, info, &manifest)?;
+    let images = match &zip {
+        Some(zip) => decode_overlays(zip, &names)?,
+        None => HashMap::new(),
+    };
     Ok(InteractiveBundle {
         format_version: version.to_owned(),
         manifest: Arc::new(manifest),
@@ -116,14 +153,9 @@ fn load(
     })
 }
 
-/// Decodes the images the button sets name; nothing else in the archive
-/// is read.
-fn load_overlays(
-    path: &Path,
-    info: &MatroskaInfo,
-    manifest: &Manifest,
-) -> Result<HashMap<String, OverlayImage>, ContainerError> {
-    let mut names: Vec<&str> = manifest
+/// Names of the overlay images the button sets use.
+fn image_names(manifest: &Manifest) -> BTreeSet<&str> {
+    manifest
         .button_sets
         .iter()
         .flat_map(|s| {
@@ -134,19 +166,17 @@ fn load_overlays(
             std::iter::once(s.base.as_deref()).chain(buttons)
         })
         .flatten()
-        .collect();
-    names.sort_unstable();
-    names.dedup();
+        .collect()
+}
+
+/// Decodes the images `names` lists; nothing else in the archive is read.
+fn decode_overlays(
+    zip: &StoredZip,
+    names: &BTreeSet<&str>,
+) -> Result<HashMap<String, OverlayImage>, ContainerError> {
     let mut images = HashMap::new();
-    if names.is_empty() {
-        return Ok(images);
-    }
-    let att = info
-        .attachment("overlays.zip")
-        .ok_or(ContainerError::MissingAttachment("overlays.zip"))?;
-    let zip = StoredZip::open(read_attachment(path, att, MAX_OVERLAY_ARCHIVE_BYTES)?)?;
     let mut pixels = 0u64;
-    for name in names {
+    for &name in names {
         let image = decode_png(name, zip.read(name)?)?;
         pixels += u64::from(image.width) * u64::from(image.height);
         ContainerError::check_size("decoded overlays (pixels)", pixels, MAX_OVERLAY_PIXELS)?;

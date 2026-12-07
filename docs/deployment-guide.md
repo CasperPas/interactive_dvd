@@ -39,7 +39,8 @@ cargo about generate --config packaging/third-party-notices/about.toml --workspa
 
 The libmpv `SOURCE.txt` in each package (`packaging/windows/LIBMPV-SOURCE.txt`,
 `packaging/LIBMPV-SOURCE-unix.txt`) names the exact sources and how to replace the library. Keep it in
-step when a pin changes.
+step when a pin changes. Releases only point to the upstream libmpv and FFmpeg sources this way; they do
+not mirror them.
 
 ## Windows
 
