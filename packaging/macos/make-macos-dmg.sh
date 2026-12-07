@@ -18,7 +18,8 @@
 # Every app has libmpv and its libraries in Contents/Frameworks, the licence texts of
 # those libraries in Licences/bundled-libraries (owners and licences: bundled-libraries.tsv),
 # an icon made from packaging/icons/interdvd.svg, and LSMinimumSystemVersion set to the
-# highest minos of its Mach-O files. Each dylib is signed, then each app, ad hoc.
+# major version of the highest minos of its Mach-O files (see make_dmg). Each dylib is
+# signed, then each app, ad hoc.
 #
 # Status: the arm64 .dmg was built on Apple Silicon (macOS 27) and run from the mounted image;
 # the Intel slice and the universal merge are written but have not run on a Mac. Builds are
@@ -242,6 +243,11 @@ highest_minos() {
         sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
 }
 
+# Reads a version on stdin and prints its major version with ".0" (27.2 -> 27.0).
+major_version() {
+    awk -F. '{ print $1 ".0" }'
+}
+
 # The bundled-libraries.tsv row of an owner, with its fields after the owner.
 table_row() {
     local row
@@ -345,8 +351,12 @@ make_dmg() {
     make_icns "$player/Resources/interdvd.icns"
     cp "$player/Resources/interdvd.icns" "$packer/Resources/"
 
-    player_min=$(highest_minos "$player/MacOS/dvd-player" "$player/Frameworks/"*.dylib)
-    packer_min=$(highest_minos "$packer/MacOS/dvd-packer-gui")
+    # LaunchServices compares LSMinimumSystemVersion with the running Mac's version, so a
+    # minor version from the build machine (27.2) would refuse to open on 27.0. Homebrew
+    # builds per macOS major release and the libraries load on any later minor, so the
+    # major version of the highest minos is used.
+    player_min=$(highest_minos "$player/MacOS/dvd-player" "$player/Frameworks/"*.dylib | major_version)
+    packer_min=$(highest_minos "$packer/MacOS/dvd-packer-gui" | major_version)
     info_plist "InterDVD Player" dvd-player org.interdvd.player "$player_min" \
         "$ICON_KEY"$'\n'"$(player_document_types)" >"$player/Info.plist"
     info_plist "InterDVD Packer" dvd-packer-gui org.interdvd.packer "$packer_min" \
