@@ -77,7 +77,7 @@ if (-not $SkipMsi) {
     # WiX product versions are numeric: 0.1.0 -> 0.1.0.0
     $MsiVersion = ($Version -replace '[^0-9.].*$', '')
     & wix build packaging/windows/interdvd.wxs -arch x64 `
-        -d "Version=$MsiVersion" -d "StageDir=$Stage" -o $Msi
+        -d "Version=$MsiVersion" -d "StageDir=$Stage" -d "IconDir=$(Join-Path $Root 'packaging/icons')" -o $Msi
     if ($LASTEXITCODE -ne 0) { throw "wix failed ($LASTEXITCODE)" }
     $wixpdb = [IO.Path]::ChangeExtension($Msi, '.wixpdb')
     if (Test-Path $wixpdb) { Remove-Item $wixpdb }

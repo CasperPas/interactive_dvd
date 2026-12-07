@@ -10,6 +10,7 @@ use dvd_packer_gui::app::PackerApp;
 use dvd_packer_gui::automation::Automation;
 use dvd_packer_gui::automation_script::parse_script;
 use eframe::egui;
+use std::sync::Arc;
 
 fn main() -> anyhow::Result<()> {
     let automation = script_from_args()?;
@@ -18,7 +19,9 @@ fn main() -> anyhow::Result<()> {
             .with_title("InterDVD Packer")
             .with_inner_size([1100.0, 780.0])
             .with_min_inner_size([760.0, 560.0])
-            .with_drag_and_drop(true),
+            .with_drag_and_drop(true)
+            .with_app_id("dvd-packer-gui")
+            .with_icon(window_icon()),
         ..Default::default()
     };
     eframe::run_native(
@@ -27,6 +30,20 @@ fn main() -> anyhow::Result<()> {
         Box::new(move |cc| Ok(Box::new(PackerApp::new(&cc.egui_ctx, automation)))),
     )
     .map_err(|e| anyhow::anyhow!("cannot open the window: {e}"))
+}
+
+/// The window and taskbar icon. On macOS an empty icon: eframe would replace the
+/// app bundle's icon in the Dock with its own default, so the bundle's icon stays.
+fn window_icon() -> Arc<egui::IconData> {
+    if cfg!(target_os = "macos") {
+        return Arc::new(egui::IconData::default());
+    }
+    Arc::new(
+        eframe::icon_data::from_png_bytes(include_bytes!(
+            "../../../packaging/icons/dvd-packer.png"
+        ))
+        .expect("the packaged packer icon is a PNG"),
+    )
 }
 
 /// `--script <file>` from the command line, parsed.

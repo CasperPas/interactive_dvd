@@ -18,7 +18,8 @@
 #
 # Every app has libmpv and its libraries in Contents/Frameworks, the licence texts of
 # those libraries in Contents/Resources/Licences/bundled-libraries (owners and licences:
-# bundled-libraries.tsv), an icon made from packaging/icons/interdvd.svg, and
+# bundled-libraries.tsv), its app icon (.icns from packaging/icons/dvd-player-macos.png or
+# dvd-packer-macos.png, named by CFBundleIconFile), and
 # LSMinimumSystemVersion set to the major version of the highest minos of its Mach-O
 # files (see make_dmg). Each dylib is signed, then each app, ad hoc.
 #
@@ -34,8 +35,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 VERSION=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$ROOT/Cargo.toml" | head -n 1)
 BINS=(dvd-player dvd-packer-gui dvd-packer-cli)
 LIBRARY_TABLE="$HERE/bundled-libraries.tsv"
-ICON_SVG="$ROOT/packaging/icons/interdvd.svg"
-ICON_KEY='  <key>CFBundleIconFile</key><string>interdvd</string>'
+PLAYER_ICON_KEY='  <key>CFBundleIconFile</key><string>dvd-player</string>'
+PACKER_ICON_KEY='  <key>CFBundleIconFile</key><string>dvd-packer</string>'
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
@@ -300,15 +301,15 @@ table_row() {
     echo "$row"
 }
 
-# Writes an .icns of the app icon: rendered from the SVG by AppKit, resized with sips,
-# packed with iconutil. Arg: output file.
+# Writes an .icns of an app icon: resized from its 1024-pixel PNG with sips, packed with
+# iconutil. Args: source PNG, output file.
 make_icns() {
-    local out=$1 iconset="$WORK/interdvd.iconset" master="$WORK/interdvd-1024.png" s
+    local src=$1 out=$2 iconset s
+    iconset="$WORK/$(basename "$out" .icns).iconset"
     mkdir -p "$iconset"
-    swift "$HERE/render-svg-to-png.swift" "$ICON_SVG" "$master" 1024 >/dev/null
     for s in 16 32 128 256 512; do
-        sips -z "$s" "$s" "$master" --out "$iconset/icon_${s}x${s}.png" >/dev/null
-        sips -z "$((s * 2))" "$((s * 2))" "$master" --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
+        sips -z "$s" "$s" "$src" --out "$iconset/icon_${s}x${s}.png" >/dev/null
+        sips -z "$((s * 2))" "$((s * 2))" "$src" --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
     done
     iconutil -c icns "$iconset" -o "$out"
 }
@@ -390,8 +391,8 @@ make_dmg() {
     cp "$lib/"*.dylib "$player/Frameworks/"
     cp "$bin/dvd-packer-gui" "$packer/MacOS/"
     cp "$bin/dvd-packer-cli" "$stage/Command line/"
-    make_icns "$player/Resources/interdvd.icns"
-    cp "$player/Resources/interdvd.icns" "$packer/Resources/"
+    make_icns "$ROOT/packaging/icons/dvd-player-macos.png" "$player/Resources/dvd-player.icns"
+    make_icns "$ROOT/packaging/icons/dvd-packer-macos.png" "$packer/Resources/dvd-packer.icns"
 
     # LaunchServices compares LSMinimumSystemVersion with the running Mac's version, so a
     # minor version from the build machine (27.2) would refuse to open on 27.0. Homebrew
@@ -400,9 +401,9 @@ make_dmg() {
     player_min=$(highest_minos "$player/MacOS/dvd-player" "$player/Frameworks/"*.dylib | major_version)
     packer_min=$(highest_minos "$packer/MacOS/dvd-packer-gui" | major_version)
     info_plist "InterDVD Player" dvd-player org.interdvd.player "$player_min" \
-        "$ICON_KEY"$'\n'"$(player_document_types)" >"$player/Info.plist"
+        "$PLAYER_ICON_KEY"$'\n'"$(player_document_types)" >"$player/Info.plist"
     info_plist "InterDVD Packer" dvd-packer-gui org.interdvd.packer "$packer_min" \
-        "$ICON_KEY" >"$packer/Info.plist"
+        "$PACKER_ICON_KEY" >"$packer/Info.plist"
 
     cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$lic/"
     cp "$ROOT/packaging/LIBMPV-SOURCE-unix.txt" "$lic/libmpv/SOURCE.txt"

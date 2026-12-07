@@ -19,6 +19,7 @@ use dvd_player::script::load_scripts;
 use dvd_player::ui::window_chrome::ChromeStyle;
 use dvd_player::{player_log, plog};
 use eframe::egui;
+use std::sync::Arc;
 
 fn main() -> anyhow::Result<()> {
     let result = run();
@@ -76,7 +77,9 @@ fn run() -> anyhow::Result<()> {
                 .with_title("InterDVD Player")
                 .with_inner_size([960.0, 600.0])
                 .with_min_inner_size([480.0, 300.0])
-                .with_drag_and_drop(true),
+                .with_drag_and_drop(true)
+                .with_app_id("dvd-player")
+                .with_icon(window_icon()),
         ),
         ..Default::default()
     };
@@ -91,6 +94,20 @@ fn run() -> anyhow::Result<()> {
         })
     };
     run_window(options, open_requests, create)
+}
+
+/// The window and taskbar icon. On macOS an empty icon: eframe would replace the
+/// app bundle's icon in the Dock with its own default, so the bundle's icon stays.
+fn window_icon() -> Arc<egui::IconData> {
+    if cfg!(target_os = "macos") {
+        return Arc::new(egui::IconData::default());
+    }
+    Arc::new(
+        eframe::icon_data::from_png_bytes(include_bytes!(
+            "../../../packaging/icons/dvd-player.png"
+        ))
+        .expect("the packaged player icon is a PNG"),
+    )
 }
 
 /// Runs the window on Windows and Linux: eframe's own event loop.

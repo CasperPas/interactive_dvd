@@ -19,6 +19,17 @@ shared library, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.html` and a libmpv lic
 `cargo deny check licenses` must pass before any package is made (allow list in `deny.toml`: permissive
 licences only; any GPL/LGPL/AGPL crate fails). The release workflow runs it as the first job.
 
+## Icons
+
+`packaging/icons/` holds three files per app, `dvd-player` and `dvd-packer`:
+
+- `.ico` (16 to 256 pixels): embedded in the Windows programs by each crate's `build.rs`, and used by the
+  `.msi` for its shortcuts and its entry in Settings > Apps;
+- `.png` (512 pixels): the window icon on Windows and Linux, and the AppImage's icon;
+- `-macos.png` (1024 pixels, Apple's margins): made into each app's `.icns`.
+
+The AppImage has one desktop entry, `dvd-player.desktop`, for the player.
+
 ## Third-party notices
 
 `THIRD-PARTY-NOTICES.html` is generated from cargo metadata by

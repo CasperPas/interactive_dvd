@@ -20,3 +20,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 dvd-transcode = { workspace = true }
 ctrlc = "3.5"
+
+[target.'cfg(windows)'.build-dependencies]
+# Embeds the app icon in the Windows executable (build.rs). MIT.
+winresource = "0.1.34"

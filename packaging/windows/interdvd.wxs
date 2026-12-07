@@ -4,7 +4,7 @@
   player and the packer. Everything staged by make-windows-packages.ps1 is installed
   as is (programs, libmpv-2.dll, notices). Uninstall from Settings > Apps removes it all.
 
-  wix build packaging/windows/interdvd.wxs -arch x64 -d Version=0.1.0 -d StageDir=<stage> -o InterDVD.msi
+  wix build packaging/windows/interdvd.wxs -arch x64 -d Version=0.1.0 -d StageDir=<stage> -d IconDir=<packaging/icons> -o InterDVD.msi
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="InterDVD"
@@ -14,6 +14,11 @@
            Scope="perUser"
            Compressed="yes">
     <SummaryInformation Description="InterDVD: interactive DVD packer and player" />
+    <!-- Icons the shortcuts use. The icon data is stored in the .msi itself. -->
+    <Icon Id="PlayerIcon.ico" SourceFile="$(var.IconDir)\dvd-player.ico" />
+    <Icon Id="PackerIcon.ico" SourceFile="$(var.IconDir)\dvd-packer.ico" />
+    <!-- Add/Remove Programs shows the player's icon for InterDVD. -->
+    <Property Id="ARPPRODUCTICON" Value="PlayerIcon.ico" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of InterDVD is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
@@ -35,9 +40,11 @@
     <Component Id="Shortcuts" Directory="MenuFolder" Guid="b8a1f3e4-5d2c-4e6f-9a7b-1c3d5e7f9a20">
       <Shortcut Id="PlayerShortcut" Name="InterDVD Player"
                 Description="Play interactive DVD files and other media"
+                Icon="PlayerIcon.ico" IconIndex="0"
                 Target="[INSTALLFOLDER]dvd-player.exe" WorkingDirectory="INSTALLFOLDER" />
       <Shortcut Id="PackerShortcut" Name="InterDVD Packer"
                 Description="Pack a DVD into an interactive Matroska file"
+                Icon="PackerIcon.ico" IconIndex="0"
                 Target="[INSTALLFOLDER]dvd-packer-gui.exe" WorkingDirectory="INSTALLFOLDER" />
       <RemoveFolder Id="RemoveMenuFolder" On="uninstall" />
       <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />

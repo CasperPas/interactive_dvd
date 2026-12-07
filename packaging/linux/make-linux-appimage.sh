@@ -62,13 +62,15 @@ esac
 EOF
 chmod 755 "$OUT/AppRun"
 
-cat >"$OUT/interdvd.desktop" <<EOF
+# The entry is the player's: the AppImage's default program. Its file name and Icon
+# match the window's app id ("dvd-player"), so desktops (Wayland especially) show the icon.
+cat >"$OUT/dvd-player.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=InterDVD Player
 Comment=Play interactive DVD files and other media
 Exec=dvd-player %f
-Icon=interdvd
+Icon=dvd-player
 Categories=AudioVideo;Video;Player;
 MimeType=video/x-matroska;
 X-AppImage-Version=$VERSION
@@ -96,8 +98,8 @@ linuxdeploy_args=(
     --executable "$APPDIR/usr/bin/dvd-packer-gui"
     --executable "$APPDIR/usr/bin/dvd-packer-cli"
     --library "$APPDIR/usr/lib/libmpv.so.2"
-    --desktop-file "$OUT/interdvd.desktop"
-    --icon-file "$ROOT/packaging/icons/interdvd.svg"
+    --desktop-file "$OUT/dvd-player.desktop"
+    --icon-file "$ROOT/packaging/icons/dvd-player.png"
     --custom-apprun "$OUT/AppRun"
 )
 (
