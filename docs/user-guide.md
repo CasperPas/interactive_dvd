@@ -50,10 +50,13 @@ not need ffmpeg.
 3. Optional: **Video** (codec, quality, deinterlacing), **Audio and Subtitles** (leave tracks out, change
    an audio track's codec), **Structure** (skip titles or menus, change what plays first).
 4. Click **Save as...** to choose the output file, then **Start pack**. Progress shows per stage. You can
-   cancel; starting again later resumes from the finished parts (the work folder next to the output).
+   cancel; starting again later resumes from the finished parts (the work folder next to the output,
+   `<name>.work`). A work folder belongs to one disc: if it was made for another disc (or by an older
+   version), packing stops and asks you to remove that folder or save the `.mkv` under another name.
 
 Command line: `dvd-packer-cli pack <disc> -o out.mkv --preset fast-hevc-hardware` (`--help` lists every
-option; `inspect <disc>` prints the disc's structure).
+option; the work folder is `out.work` next to the output unless `--work <folder>` is given;
+`inspect <disc>` prints the disc's structure).
 
 ## Playing
 

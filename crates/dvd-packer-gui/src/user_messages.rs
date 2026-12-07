@@ -52,6 +52,10 @@ pub fn pack_failure(e: &TranscodeError) -> String {
              is writable."
         }
         TranscodeError::Process { .. } => "ffmpeg stopped with an error.",
+        TranscodeError::WorkDirInUse { .. } => {
+            "The work folder beside the output belongs to another disc. Remove it, or save the \
+             .mkv under another name."
+        }
         TranscodeError::Extraction(_) | TranscodeError::Timeline(_) => {
             "The disc's video did not line up with its navigation data."
         }

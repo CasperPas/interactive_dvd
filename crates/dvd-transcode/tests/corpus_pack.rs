@@ -14,6 +14,7 @@ use std::sync::mpsc::channel;
 
 use dvd_core::manifest::{StructureOptions, build_navigation};
 use dvd_transcode::pack_record::manifest_json;
+use dvd_transcode::source_fingerprint::SOURCE_FINGERPRINT_FILE;
 use dvd_transcode::{
     AudioSettings, CancelToken, EventSender, FfmpegTools, PackEvent, PackJob, PackOptions, Preset,
     TranscodeError, rebuild_manifest,
@@ -94,6 +95,11 @@ fn corpus_pack_resumes_after_cancel_and_rebuilds() {
         exclude_tracks: Default::default(),
         jobs: 1,
     };
+    // A work folder from before work folders recorded their disc is refused
+    // by the job; start that one afresh.
+    if !base.join("work").join(SOURCE_FINGERPRINT_FILE).is_file() {
+        let _ = std::fs::remove_dir_all(base.join("work"));
+    }
     let _ = std::fs::remove_dir_all(base.join("work").join("enc"));
     let job = PackJob::new(options.clone());
     match run(&job, Some(1)) {

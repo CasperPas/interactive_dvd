@@ -1,5 +1,5 @@
 //! `extract`: walk the VOBs of a DVD-Video source into a work directory
-//! (pipeline steps 3 and 4). The work itself lives in
+//! (segments, button sets, overlay images). The work itself lives in
 //! [`dvd_transcode::extract`]; this command prints its events and, with
 //! `--probe`, checks the segments with ffprobe.
 

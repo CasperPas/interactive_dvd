@@ -29,6 +29,7 @@ mod error;
     clippy::undocumented_unsafe_blocks
 )]
 pub mod ffi;
+mod gl_framebuffer;
 mod mpv_event;
 mod mpv_handle;
 mod mpv_library;
@@ -36,6 +37,7 @@ mod mpv_renderer;
 
 pub use backdrop_blur::{BackdropBlur, BlurRegion, GlPassError};
 pub use error::MpvError;
+pub use gl_framebuffer::bound_draw_framebuffer;
 /// The `glow` version the blur pass is built against (the one eframe uses).
 pub use glow;
 pub use mpv_event::{EndFileReason, MpvEvent, PropertyKind, PropertyValue};

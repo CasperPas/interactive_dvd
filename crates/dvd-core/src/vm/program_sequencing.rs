@@ -101,7 +101,8 @@ impl Interpreter {
     /// Moves past the finished cell: skips the other angles of an angle
     /// block; random/shuffle PGCs draw a new program at a program end.
     pub(super) fn next_cell(&mut self) -> Flow {
-        let Some(pgc) = self.pgc_owned() else {
+        let manifest = self.shared_manifest();
+        let Some(pgc) = self.pgc_in(&manifest) else {
             return Flow::Stop;
         };
         let cell = self.state.location.cell;

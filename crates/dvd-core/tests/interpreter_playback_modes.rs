@@ -74,6 +74,39 @@ fn angle_block_plays_the_cell_of_the_current_angle() {
 }
 
 #[test]
+fn command_loops_relinking_their_own_pgc_stop_within_one_event_budget() {
+    // Title PGC pre-commands: g0 = 30000; g0 -= 1; if g0 != 0 Goto 2;
+    // LinkPGCN 1 (itself). Each pass runs ~60k commands (under the per-list limit), forever.
+    let m = single_pgc_disc(1, |p| {
+        p.pre = cmds(&[
+            "7100000075300000",
+            "7400000000010000",
+            "00b1000000000002",
+            "2004000000000001",
+        ]);
+    });
+    let started_at = std::time::Instant::now();
+    let (vm, actions) = started(m.clone());
+    assert!(started_at.elapsed() < std::time::Duration::from_secs(20));
+    assert_eq!(actions.last(), Some(&Action::Stop), "{actions:?}");
+    assert_eq!(vm.state().playback, Playback::Stopped);
+    assert_eq!(started(m).1, actions, "the same point every time");
+}
+
+#[test]
+fn angle_register_values_past_255_keep_the_first_cell_of_the_block() {
+    // g0 = value; SetSTN angle = g0; JumpTT 1.
+    for value in ["0100", "0101", "ffff"] {
+        let set = format!("71000000{value}0000");
+        let cells = whole_run(
+            angle_disc(&[&set, "4100000000800000", "3002000000010000"]),
+            0,
+        );
+        assert_eq!(cells, ["vts1t/v1c1", "vts1t/v1c2", "vts1t/v1c4"], "{value}");
+    }
+}
+
+#[test]
 fn angle_change_inside_a_block_switches_cell_at_the_same_offset() {
     let (mut vm, _) = started(angle_disc(&["3002000000010000"]));
     assert_eq!(play_on(&mut vm, 1), ["vts1t/v1c2"]);

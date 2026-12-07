@@ -170,9 +170,10 @@ impl Interpreter {
             return Flow::Wait;
         };
         let s = &mut self.state;
-        match run_commands(&[cmd], &mut s.registers, &mut s.rng) {
-            Some(t) => self.transfer(t, Flow::Wait),
-            None => Flow::Wait,
+        match run_commands(&[cmd], &mut s.registers, &mut s.rng, &mut self.budget) {
+            Ok(Some(t)) => self.transfer(t, Flow::Wait),
+            Ok(None) => Flow::Wait,
+            Err(_) => Flow::Stop,
         }
     }
 }

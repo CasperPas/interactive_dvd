@@ -49,6 +49,15 @@ pub enum TranscodeError {
     Validation(Vec<String>),
     #[error("output check failed: {}", .0.join("; "))]
     Verification(Vec<String>),
+    /// The work directory was made for another disc, by an older packer,
+    /// or holds unrelated files; it is never wiped silently.
+    #[error(
+        "the work folder {} was not made for this disc (it belongs to another disc, was made by \
+         an older version of the packer, or holds other files); remove that folder or choose \
+         another work folder",
+        work.display()
+    )]
+    WorkDirInUse { work: PathBuf },
     #[error("cancelled")]
     Cancelled,
 }

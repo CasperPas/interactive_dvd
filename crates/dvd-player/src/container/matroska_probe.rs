@@ -74,7 +74,11 @@ impl MatroskaInfo {
     }
 }
 
-/// Probes `path`; `Ok(None)` when it is not a Matroska/WebM file.
+/// Probes `path`; `Ok(None)` when it is not a Matroska/WebM file. Only a
+/// file whose EBML header is complete and names Matroska or WebM counts as
+/// one: anything else (another format, or a file cut off inside that
+/// header) is `Ok(None)`, so it plays plainly without a notice. Errors are
+/// for Matroska files that are damaged further on.
 pub fn probe_matroska(path: &Path) -> Result<Option<MatroskaInfo>, ContainerError> {
     let mut r = BufReader::with_capacity(16 * 1024, File::open(path)?);
     let file_len = r.seek(SeekFrom::End(0))?;
@@ -82,23 +86,17 @@ pub fn probe_matroska(path: &Path) -> Result<Option<MatroskaInfo>, ContainerErro
     let Ok(ebml) = read_header(&mut r) else {
         return Ok(None);
     };
-    let Some(ebml_end) = ebml.end().filter(|_| ebml.id == EBML) else {
+    let Some(ebml_end) = ebml.end().filter(|&end| ebml.id == EBML && end <= file_len) else {
         return Ok(None);
     };
     let mut doc_type = String::new();
-    for_each_child(
-        &mut r,
-        ebml.data_start,
-        ebml_end.min(file_len),
-        64,
-        |r, h| {
-            if h.id == DOC_TYPE {
-                doc_type = read_string(r, h.size.unwrap_or(0), MAX_STRING)?;
-            }
-            Ok(())
-        },
-    )?;
-    if doc_type != "matroska" && doc_type != "webm" {
+    let scanned = for_each_child(&mut r, ebml.data_start, ebml_end, 64, |r, h| {
+        if h.id == DOC_TYPE {
+            doc_type = read_string(r, h.size.unwrap_or(0), MAX_STRING)?;
+        }
+        Ok(())
+    });
+    if scanned.is_err() || (doc_type != "matroska" && doc_type != "webm") {
         return Ok(None);
     }
     let segment = read_header_at(&mut r, ebml_end)?;

@@ -19,9 +19,11 @@ pub struct PackArgs {
     /// Output `.mkv`.
     #[arg(short, long, required_unless_present = "list_presets")]
     pub output: Option<PathBuf>,
-    /// Work directory (reused by a rerun to resume).
-    #[arg(long, default_value = "work")]
-    pub work: PathBuf,
+    /// Work directory, reused by a rerun to resume [default: `<output>.work`
+    /// beside the output, e.g. `film.work` for `film.mkv`]. A folder made
+    /// for another disc is refused.
+    #[arg(long)]
+    pub work: Option<PathBuf>,
     /// ffmpeg binary or its folder (default: search PATH).
     #[arg(long)]
     pub ffmpeg: Option<PathBuf>,

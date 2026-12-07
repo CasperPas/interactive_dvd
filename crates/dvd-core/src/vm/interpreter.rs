@@ -16,6 +16,12 @@ use crate::manifest::{Manifest, Pgc};
 /// against discs (or manifests) whose links loop without playing a cell.
 const FLOW_BUDGET: usize = 10_000;
 
+/// Work allowed for one event: every flow step and every command of every
+/// list run on its behalf takes one unit. When it runs out the VM stops,
+/// as when the flow budget runs out, so a crafted manifest cannot keep the
+/// caller (the player's UI thread) busy for long.
+const EVENT_BUDGET: usize = 1_000_000;
+
 /// Internal continuation of the state machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Flow {
@@ -54,6 +60,8 @@ pub struct Interpreter {
     pub(super) manifest: Arc<Manifest>,
     pub(super) state: VmState,
     pub(super) out: Vec<Action>,
+    /// What is left of [`EVENT_BUDGET`] for the event being processed.
+    pub(super) budget: usize,
 }
 
 impl Interpreter {
@@ -63,6 +71,7 @@ impl Interpreter {
             manifest: manifest.into(),
             state: VmState::new(seed),
             out: Vec::new(),
+            budget: EVENT_BUDGET,
         }
     }
 
@@ -87,6 +96,7 @@ impl Interpreter {
 
     /// Feeds one event and returns the actions the runtime must perform.
     pub fn step(&mut self, event: Event) -> Vec<Action> {
+        self.budget = EVENT_BUDGET;
         let flow = match event {
             Event::Start => self.start(),
             _ if self.state.playback == Playback::Idle => Flow::Wait,
@@ -114,6 +124,10 @@ impl Interpreter {
     /// Advances `flow` until the VM waits or stops.
     pub(super) fn run(&mut self, mut flow: Flow) {
         for _ in 0..FLOW_BUDGET {
+            let Some(left) = self.budget.checked_sub(1) else {
+                break;
+            };
+            self.budget = left;
             flow = match flow {
                 Flow::PlayPgc => self.play_pgc(None),
                 Flow::PlayPgcAt(pg) => self.play_pgc(Some(pg)),
@@ -161,9 +175,16 @@ impl Interpreter {
         self.manifest.pgcs.get(&self.state.location.pgc_key())
     }
 
-    /// The current PGC, cloned so the state can change while it is used.
-    pub(super) fn pgc_owned(&self) -> Option<Pgc> {
-        self.pgc().cloned()
+    /// A shared handle on the manifest: a PGC borrowed through it (see
+    /// [`Self::pgc_in`]) stays usable while the state changes, without
+    /// copying the PGC on every step.
+    pub(super) fn shared_manifest(&self) -> Arc<Manifest> {
+        Arc::clone(&self.manifest)
+    }
+
+    /// The current PGC in `manifest` (from [`Self::shared_manifest`]).
+    pub(super) fn pgc_in<'m>(&self, manifest: &'m Manifest) -> Option<&'m Pgc> {
+        manifest.pgcs.get(&self.state.location.pgc_key())
     }
 
     /// True when the current PGC prohibits user operation `uop`.

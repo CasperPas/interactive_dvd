@@ -167,6 +167,10 @@ fn errors_lead_with_plain_language() {
     assert!(pack_failure(&TranscodeError::Cancelled).contains("Resume"));
     let tools = pack_failure(&TranscodeError::Tools("no libopus".into()));
     assert!(tools.contains("Video tab") && tools.contains("no libopus"));
+    let foreign = pack_failure(&TranscodeError::WorkDirInUse {
+        work: "D:/out/disc.work".into(),
+    });
+    assert!(foreign.contains("belongs to another disc") && foreign.contains("D:/out/disc.work"));
 }
 
 fn first_disc() -> Option<PathBuf> {

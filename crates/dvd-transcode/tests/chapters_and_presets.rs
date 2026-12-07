@@ -114,6 +114,24 @@ fn ffmetadata_carries_tags_and_escaped_chapter_names() {
     assert!(text.contains("[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1500\ntitle=A\\=B\\; \\#1\n"));
 }
 
+#[test]
+fn ffmetadata_values_cannot_start_new_lines_or_sections() {
+    let chapters = [Chapter {
+        start_ms: 0,
+        end_ms: 1500,
+        title: "one\ntwo".into(),
+    }];
+    let text = ffmetadata("ABC\r[CHAPTER]\0x\u{1b}\t", &chapters);
+    assert!(
+        text.contains("DVD_SOURCE_TITLE=ABC [CHAPTER] x  \n"),
+        "{text:?}"
+    );
+    assert!(text.contains("title=one two\n"), "{text:?}");
+    assert!(!text.contains(['\r', '\0', '\u{1b}', '\t']), "{text:?}");
+    // Only the real chapter opens a section.
+    assert_eq!(text.matches("\n[CHAPTER]\n").count(), 1);
+}
+
 /// Tools whose ffmpeg binary does not exist: software encoders count as
 /// usable when listed, hardware ones fail their test encode.
 fn tools(encoders: &[&str]) -> FfmpegTools {

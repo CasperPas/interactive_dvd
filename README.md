@@ -85,10 +85,13 @@ The work directory (default `work`) holds:
   carrying the PGC palette;
 - `button-sets.json`: every menu button set with its validity relative to the cell start;
 - `overlays.zip` (and its staging folder `overlays/`): base, selected and activated button images;
-- `sector-map.json`: the sector ranges and segment of every cell.
+- `sector-map.json`: the sector ranges and segment of every cell;
+- `source.json`: the disc the folder belongs to (a hash of the IFO files, the VOB names and sizes).
 
 Every unique cell is extracted once, however many PGCs play it. An interrupted run resumes: segments
-already finished are skipped. At the end `extract` checks that the written sectors add up to the
+already finished are skipped. A work directory is only reused for the disc it was made from: a
+different disc, or a non-empty folder without `source.json` (for example one made by an older
+version), is refused with an error naming the folder; remove it or choose another. At the end `extract` checks that the written sectors add up to the
 cell address tables, that no cell was written twice and that every segment starts with a NAV pack;
 it fails if a check does not hold. `--probe` also runs `ffprobe` on each segment and compares its
 duration with the NAV timestamps (still menus hold only a few frames, so they are reported as outliers without failing the run).
@@ -128,11 +131,13 @@ cargo run --release -p dvd-packer-cli -- pack --list-presets
 | `--skip-title N`, `--skip-pgc KEY` | leave out titles or PGCs (repeatable) |
 | `--first-play` | new first-play target: `title:N`, `menu:vmgm:<menu>`, `menu:vts<N>:<menu>`, `vmgm-pgc:N` |
 | `--ffmpeg` | ffmpeg binary or folder (default: `PATH`) |
+| `--work` | work directory (default: `<output>.work` beside the output, e.g. `disc.work` for `disc.mkv`) |
 
 Hardware encoders are listed only when a test encode works; an unusable one fails up front and
 names the software encoder to use instead. Ctrl-C cancels (ffmpeg is stopped). Rerunning the same
-command resumes: extracted segments and segments already encoded with the same settings are reused.
-The work directory can be deleted after a successful pack. Corpus test of pack, cancel, resume and
+command resumes: extracted segments and segments already encoded with the same settings (and the
+same disc sectors) are reused. A work directory made for another disc is refused, never wiped. The
+work directory can be deleted after a successful pack. Corpus test of pack, cancel, resume and
 manifest rebuild (work in `IDVD_PACK_SCRATCH`, default the system temp folder):
 
 ```sh

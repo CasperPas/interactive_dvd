@@ -1,4 +1,5 @@
-//! The final mux: one ffmpeg call (spike B) with the joined video, one
+//! The final mux: a single ffmpeg call that writes every track, tag,
+//! chapter and attachment at once, with the joined video, one
 //! input per audio/subtitle track placed with `-itsoffset`, the ffmetadata
 //! input for global tags and chapters, and the four attachments with
 //! explicit file names and MIME types. ffmpeg runs in the work directory

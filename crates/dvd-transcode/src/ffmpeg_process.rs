@@ -52,16 +52,16 @@ pub fn run_ffmpeg(
             on_progress(&p);
         }
         if cancel.is_cancelled() {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = reader.join();
-            let _ = tail.join();
+            stop(child, reader, tail);
             return Err(TranscodeError::Cancelled);
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => thread::sleep(POLL),
-            Err(e) => return Err(process_error(program, "wait failed", e.to_string())),
+            Err(e) => {
+                stop(child, reader, tail);
+                return Err(process_error(program, "wait failed", e.to_string()));
+            }
         }
     };
     let _ = reader.join();
@@ -104,6 +104,15 @@ fn spawn(program: &Path, args: &[String], cwd: &Path) -> Result<Child> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| process_error(program, "cannot start", e.to_string()))
+}
+
+/// Kills and reaps `child`, then joins its pipe readers (they end once the
+/// child's pipes close), so no process or thread outlives the run.
+fn stop(mut child: Child, reader: thread::JoinHandle<()>, tail: thread::JoinHandle<String>) {
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = reader.join();
+    let _ = tail.join();
 }
 
 fn stderr_tail(stderr: Option<impl Read>) -> String {

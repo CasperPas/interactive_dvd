@@ -83,10 +83,7 @@ pub fn job_record(c: &JobChoices<'_>) -> Result<JobRecord, String> {
 /// Work directory of an output: `<name>.work` beside the `.mkv`, so a
 /// rerun for the same output resumes from it.
 pub fn work_dir_for(output: &Path) -> PathBuf {
-    let stem = output
-        .file_stem()
-        .map_or_else(|| "pack".into(), |s| s.to_string_lossy().into_owned());
-    output.with_file_name(format!("{stem}.work"))
+    dvd_transcode::default_work_dir(output)
 }
 
 /// Default output: `<dir>/<disc name>.mkv`, the name reduced to

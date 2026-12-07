@@ -94,11 +94,19 @@ pub fn ffmetadata(source_title: &str, chapters: &[Chapter]) -> String {
     text
 }
 
-/// Escapes ffmetadata special characters (`=`, `;`, `#`, `\`, newline).
+/// Makes `value` safe as one ffmetadata value: every control character
+/// (newline, carriage return, NUL, tab, ...) becomes a space, because
+/// ffmpeg's reader ends a line on unescaped `\r`, `\n` or NUL and the values
+/// are one-line labels, some read raw from the disc; then the ffmetadata
+/// special characters (`=`, `;`, `#`, `\`) are escaped.
 pub fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {
-        if matches!(ch, '=' | ';' | '#' | '\\' | '\n') {
+        if ch.is_control() {
+            out.push(' ');
+            continue;
+        }
+        if matches!(ch, '=' | ';' | '#' | '\\') {
             out.push('\\');
         }
         out.push(ch);

@@ -93,23 +93,38 @@ impl EventSender {
     }
 }
 
-/// Shared cancel flag; clones refer to the same flag.
+/// Shared cancel flag; clones refer to the same flag. A [`child`] token
+/// also counts as cancelled once its parent is.
+///
+/// [`child`]: CancelToken::child
 #[derive(Debug, Clone, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
+pub struct CancelToken {
+    flag: Arc<AtomicBool>,
+    parent: Option<Box<CancelToken>>,
+}
 
 impl CancelToken {
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// A token cancelled by its own [`cancel`](Self::cancel) or by this
+    /// one's; cancelling the child leaves this token untouched.
+    pub fn child(&self) -> Self {
+        Self {
+            flag: Arc::default(),
+            parent: Some(Box::new(self.clone())),
+        }
+    }
+
     /// Asks the pack to stop: running ffmpeg processes are killed, partial
     /// files are left as `.part` and redone by the next run.
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        self.flag.store(true, Ordering::SeqCst);
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.flag.load(Ordering::SeqCst) || self.parent.as_ref().is_some_and(|p| p.is_cancelled())
     }
 
     /// `Err(Cancelled)` once cancelled.

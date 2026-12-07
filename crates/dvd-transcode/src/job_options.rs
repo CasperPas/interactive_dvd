@@ -1,7 +1,7 @@
 //! Inputs and result of a [`PackJob`](crate::PackJob).
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dvd_core::manifest::StructureOptions;
 
@@ -27,6 +27,16 @@ pub struct PackOptions {
     pub exclude_tracks: BTreeSet<String>,
     /// Segments encoded at the same time (at least 1).
     pub jobs: usize,
+}
+
+/// Default work directory of an output: `<name>.work` beside the `.mkv`,
+/// so a rerun for the same output resumes from it and packs of different
+/// outputs never share one.
+pub fn default_work_dir(output: &Path) -> PathBuf {
+    let stem = output
+        .file_stem()
+        .map_or_else(|| "pack".into(), |s| s.to_string_lossy().into_owned());
+    output.with_file_name(format!("{stem}.work"))
 }
 
 /// What a finished pack reports.

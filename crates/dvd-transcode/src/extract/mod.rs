@@ -1,15 +1,18 @@
 //! Extraction: walk the VOBs of a DVD-Video source into a work directory
-//! (pipeline steps 3 and 4: VOB walker and subpicture renderer).
+//! (VOB walker and subpicture renderer).
 //!
 //! Work directory layout:
 //! - `segments/<domain>-v<vob>-c<first>..<last>.vob`: program stream per
 //!   segment, plus `<same>.json` and `<same>.sp<n>.idx/.sub` per title
 //!   subpicture stream;
 //! - `overlays/`: content-named PNGs (staging for the zip);
-//! - `button-sets.json`, `overlays.zip`, `sector-map.json`.
+//! - `button-sets.json`, `overlays.zip`, `sector-map.json`;
+//! - `source.json`: the disc the directory belongs to
+//!   ([`crate::source_fingerprint`]).
 //!
 //! Segments already complete in the work directory are skipped, so an
-//! interrupted run resumes where it stopped.
+//! interrupted run resumes where it stopped; a directory made for another
+//! disc is refused.
 
 mod disc_outputs;
 mod overlay_images;
@@ -32,17 +35,21 @@ pub use segment_records::{
 
 use crate::error::{Result, TranscodeError, io_err};
 use crate::job_events::{CancelToken, EventSender};
+use crate::source_fingerprint::{SourceFingerprint, claim_work_dir};
 use work_dir_sink::WorkDirSink;
 
-/// What extraction produced: the per-domain plans and the checked records.
+/// What extraction produced: the per-domain plans, the checked records and
+/// the identity of the source the work directory belongs to.
 #[derive(Debug)]
 pub struct Extraction {
     pub plans: Vec<DomainPlan>,
     pub report: ExtractReport,
+    pub source: SourceFingerprint,
 }
 
 /// Fills `work` from `source` (resuming finished segments) and runs the
-/// consistency checks; fails when a check does not hold.
+/// consistency checks; fails when a check does not hold, and before
+/// touching anything when `work` belongs to another source.
 pub fn extract_work_dir(
     source: &dyn DvdSource,
     disc: &Disc,
@@ -50,6 +57,7 @@ pub fn extract_work_dir(
     events: &EventSender,
     cancel: &CancelToken,
 ) -> Result<Extraction> {
+    let fingerprint = claim_work_dir(work, source)?;
     let segments_dir = work.join("segments");
     std::fs::create_dir_all(&segments_dir).map_err(io_err(&segments_dir))?;
     let overlays = work.join("overlays");
@@ -86,5 +94,9 @@ pub fn extract_work_dir(
     if !report.problems.is_empty() {
         return Err(TranscodeError::Extraction(report.problems.clone()));
     }
-    Ok(Extraction { plans, report })
+    Ok(Extraction {
+        plans,
+        report,
+        source: fingerprint,
+    })
 }

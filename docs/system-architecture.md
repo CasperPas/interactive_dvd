@@ -115,7 +115,11 @@ Notes
 - Mixed frame rates (film titles, video menus) are stored as variable-frame-rate timestamps in Matroska.
 - Mixed aspect ratios: pad only when the disc mixes 4:3 and 16:9. Button rectangles are transformed at pack
   time; overlay PNGs keep source pixels and each domain records where its frame lands (`domains[d].overlay`).
-- Segments encode independently, so encoding is parallelisable and resumable.
+- Segments encode independently, so encoding is parallelisable and resumable. A work directory is bound
+  to its disc by `source.json` (hash of the IFO files, VOB names and sizes); a different disc, or a
+  non-empty folder without that record, is refused, never wiped. An encode is reused only when its
+  settings, the disc and the segment's sector ranges all match. The first failed encode cancels the
+  others still running. The CLI default work directory is `<output>.work`, as in the GUI.
 - Menu subpicture streams are rendered to PNG and are not muxed as subtitle tracks. Title subpictures stay VobSub.
 - Timeline unit: a unique (domain, VOB ID, Cell ID) entry. Each angle of a multi-angle block has its own
   VOB ID and Cell ID, so it is its own timeline unit. PGCs that share cells share timeline entries.

@@ -10,17 +10,21 @@ use super::vm_command::VmCommand;
 use crate::manifest::{BlockMode, BlockType, PlaybackMode};
 
 impl Interpreter {
-    /// Runs a command list; a transfer is processed, otherwise `next`.
+    /// Runs a command list; a transfer is processed, otherwise `next`. When
+    /// the event's command budget runs out the VM stops, as it does when
+    /// the flow budget runs out.
     pub(super) fn run_list(&mut self, commands: &[VmCommand], next: Flow) -> Flow {
         let s = &mut self.state;
-        match run_commands(commands, &mut s.registers, &mut s.rng) {
-            Some(t) => self.transfer(t, next),
-            None => next,
+        match run_commands(commands, &mut s.registers, &mut s.rng, &mut self.budget) {
+            Ok(Some(t)) => self.transfer(t, next),
+            Ok(None) => next,
+            Err(_) => Flow::Stop,
         }
     }
 
     pub(super) fn play_pgc(&mut self, start_pg: Option<u8>) -> Flow {
-        let Some(pgc) = self.pgc_owned() else {
+        let manifest = self.shared_manifest();
+        let Some(pgc) = self.pgc_in(&manifest) else {
             return Flow::Stop;
         };
         let loc = &mut self.state.location;
@@ -60,7 +64,8 @@ impl Interpreter {
     }
 
     pub(super) fn play_cell(&mut self, offset: u32, enter_angle_block: bool) -> Flow {
-        let Some(pgc) = self.pgc_owned() else {
+        let manifest = self.shared_manifest();
+        let Some(pgc) = self.pgc_in(&manifest) else {
             return Flow::Stop;
         };
         let mut cell = self.state.location.cell;
@@ -72,14 +77,19 @@ impl Interpreter {
         };
         if enter_angle_block && c.block_mode == BlockMode::First && c.block_type == BlockType::Angle
         {
-            // Angle n of a block is its n-th cell; an angle past the block's
-            // end keeps the first cell (libdvdnav does the same).
-            let angle = self.state.registers.sprm(sprm::ANGLE).max(1) as u8;
-            let target = cell.saturating_add(angle - 1);
-            let fits = pgc.cells.get(usize::from(target) - 1).is_some_and(|t| {
-                t.block_type == BlockType::Angle && t.block_mode != BlockMode::Normal
-            });
-            if fits {
+            // Angle n of a block is its n-th cell (angle 0 counts as 1). An
+            // angle past the block's end keeps the first cell, as libdvdnav
+            // does after its invalid-angle-block check. SetSTN can store any
+            // 16-bit value in SPRM 3, so the sum is formed in u32 and a cell
+            // number above 255 is simply past the end.
+            let angle = u32::from(self.state.registers.sprm(sprm::ANGLE).max(1));
+            let target = u8::try_from(u32::from(cell) + angle - 1).ok();
+            let fits = target
+                .and_then(|t| pgc.cells.get(usize::from(t) - 1))
+                .is_some_and(|t| {
+                    t.block_type == BlockType::Angle && t.block_mode != BlockMode::Normal
+                });
+            if let (true, Some(target)) = (fits, target) {
                 cell = target;
             }
         }
@@ -137,7 +147,8 @@ impl Interpreter {
 
     /// The cell command (a one-command list), then [`Flow::NextCell`].
     pub(super) fn cell_post(&mut self) -> Flow {
-        let Some(pgc) = self.pgc_owned() else {
+        let manifest = self.shared_manifest();
+        let Some(pgc) = self.pgc_in(&manifest) else {
             return Flow::Stop;
         };
         let cell = usize::from(self.state.location.cell);
@@ -153,7 +164,8 @@ impl Interpreter {
     }
 
     pub(super) fn pgc_post(&mut self) -> Flow {
-        let Some(pgc) = self.pgc_owned() else {
+        let manifest = self.shared_manifest();
+        let Some(pgc) = self.pgc_in(&manifest) else {
             return Flow::Stop;
         };
         // Without a next PGC the VM stops (libdvdnav: Exit).

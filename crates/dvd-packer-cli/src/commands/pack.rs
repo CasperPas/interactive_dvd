@@ -5,7 +5,7 @@
 use anyhow::Context;
 use dvd_transcode::{
     CancelToken, EventSender, FfmpegTools, PackJob, PackOptions, Preset, TranscodeError,
-    check_settings,
+    check_settings, default_work_dir,
 };
 
 use super::event_printer::EventPrinter;
@@ -32,7 +32,10 @@ pub fn run(args: &PackArgs) -> anyhow::Result<()> {
     let options = PackOptions {
         source: source.clone(),
         output: output.clone(),
-        work_dir: args.work.clone(),
+        work_dir: args
+            .work
+            .clone()
+            .unwrap_or_else(|| default_work_dir(output)),
         ffmpeg: args.ffmpeg.clone(),
         video,
         audio,

@@ -3,8 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use dvd_core::manifest::Manifest;
@@ -12,11 +11,12 @@ use dvd_parser::model::AspectRatio;
 use dvd_parser::vob::DomainPlan;
 
 use crate::encode_settings::{AudioSettings, VideoSettings};
-use crate::error::{Result, TranscodeError};
+use crate::error::Result;
 use crate::extract::SegmentRecord;
 use crate::ffmpeg_locator::FfmpegTools;
 use crate::frame_geometry::{FrameGeometry, SourceFrame};
 use crate::job_events::{CancelToken, EventSender, PackEvent};
+use crate::parallel_work::run_indexed;
 use crate::segment_encoder::{EncodedSegment, SegmentPlan, encode_segment, load_finished};
 
 /// Segments to encode, in disc order: those with data, unless every cell
@@ -61,102 +61,126 @@ pub fn plan_geometry(
     FrameGeometry::plan(&domains, upscale)
 }
 
+/// How the segments of one pack are encoded.
+#[derive(Debug, Clone, Copy)]
+pub struct EncodeChoices<'a> {
+    pub geometry: &'a FrameGeometry,
+    pub video: &'a VideoSettings,
+    pub audio: &'a AudioSettings,
+    /// [`SourceFingerprint::key`](crate::source_fingerprint::SourceFingerprint::key)
+    /// of the disc.
+    pub source: &'a str,
+    /// Segments encoded at the same time.
+    pub jobs: usize,
+}
+
+/// Settings fingerprint of one segment's encode: everything that shapes
+/// the encoded files, including the disc and the sectors the segment was
+/// cut from, so an encode is reused only for the very same input.
+fn encode_fingerprint(c: &EncodeChoices<'_>, r: &SegmentRecord, filter: &str) -> String {
+    let sectors: Vec<&Vec<[u32; 2]>> = r.cells.iter().map(|cell| &cell.ranges).collect();
+    serde_json::json!({
+        "video": c.video,
+        "audio": c.audio.for_domain(&r.domain),
+        "filter": filter,
+        "source": c.source,
+        "sectors": sectors,
+    })
+    .to_string()
+}
+
 /// Encodes `segments` (or takes them from an earlier run with the same
 /// settings), `jobs` at a time; returns them in input order and the number
-/// taken from the earlier run.
-#[allow(clippy::too_many_arguments)]
+/// taken from the earlier run. The first failed encode stops the others.
 pub fn encode_all(
     tools: &FfmpegTools,
     work: &Path,
     segments: &[&SegmentRecord],
-    geometry: &FrameGeometry,
-    video: &VideoSettings,
-    audio: &AudioSettings,
-    jobs: usize,
+    choices: &EncodeChoices<'_>,
     events: &EventSender,
     cancel: &CancelToken,
 ) -> Result<(Vec<EncodedSegment>, usize)> {
+    let (video, audio) = (choices.video, choices.audio);
     let filters: Vec<String> = segments
         .iter()
-        .map(|r| geometry.filter(&r.domain, video.deinterlace))
+        .map(|r| choices.geometry.filter(&r.domain, video.deinterlace))
         .collect();
-    let fingerprints: Vec<String> = filters
+    let fingerprints: Vec<String> = segments
         .iter()
-        .zip(segments.iter().map(|r| r.domain.as_str()))
-        .map(|(f, d)| {
-            serde_json::json!({ "video": video, "audio": audio.for_domain(d), "filter": f })
-                .to_string()
-        })
+        .zip(&filters)
+        .map(|(r, f)| encode_fingerprint(choices, r, f))
         .collect();
-    let results: Mutex<Vec<Option<Result<EncodedSegment>>>> =
-        Mutex::new(segments.iter().map(|_| None).collect());
-    let (next, failed, resumed) = (
-        AtomicUsize::new(0),
-        AtomicBool::new(false),
-        AtomicUsize::new(0),
-    );
-    let worker = || {
-        loop {
-            let i = next.fetch_add(1, Ordering::SeqCst);
-            if i >= segments.len() || failed.load(Ordering::SeqCst) {
-                return;
-            }
-            let r = segments[i];
-            let outcome = match load_finished(work, &r.name, &fingerprints[i]) {
-                Some(done) => {
-                    resumed.fetch_add(1, Ordering::SeqCst);
-                    events.send(PackEvent::SegmentResumed {
-                        segment: r.name.clone(),
-                    });
-                    Ok(done)
-                }
-                None => {
-                    let started = Instant::now();
-                    let plan = SegmentPlan {
-                        record: r,
-                        filter: &filters[i],
-                        settings: &fingerprints[i],
-                        video,
-                        audio,
-                    };
-                    let done = encode_segment(tools, work, &plan, events, cancel);
-                    if done.is_ok() {
-                        events.send(PackEvent::SegmentFinished {
-                            segment: r.name.clone(),
-                            elapsed_seconds: started.elapsed().as_secs_f64(),
-                        });
-                    }
-                    done
-                }
-            };
-            if outcome.is_err() {
-                failed.store(true, Ordering::SeqCst);
-            }
-            if let Ok(mut all) = results.lock() {
-                all[i] = Some(outcome);
-            }
+    let resumed = AtomicUsize::new(0);
+    let done = run_indexed(segments.len(), choices.jobs, cancel, |i, token| {
+        let r = segments[i];
+        if let Some(done) = load_finished(work, &r.name, &fingerprints[i]) {
+            resumed.fetch_add(1, Ordering::SeqCst);
+            events.send(PackEvent::SegmentResumed {
+                segment: r.name.clone(),
+            });
+            return Ok(done);
         }
-    };
-    std::thread::scope(|scope| {
-        for _ in 0..jobs.clamp(1, segments.len().max(1)) {
-            scope.spawn(worker);
-        }
-    });
-    cancel.check()?;
-    let all = results
-        .into_inner()
-        .map_err(|_| TranscodeError::Settings("an encode worker panicked".into()))?;
-    let mut done = Vec::with_capacity(all.len());
-    for (i, r) in all.into_iter().enumerate() {
-        match r {
-            Some(r) => done.push(r?),
-            None => {
-                return Err(TranscodeError::Settings(format!(
-                    "segment {} was not encoded",
-                    segments[i].name
-                )));
-            }
-        }
-    }
+        let started = Instant::now();
+        let plan = SegmentPlan {
+            record: r,
+            filter: &filters[i],
+            settings: &fingerprints[i],
+            video,
+            audio,
+        };
+        let done = encode_segment(tools, work, &plan, events, token)?;
+        events.send(PackEvent::SegmentFinished {
+            segment: r.name.clone(),
+            elapsed_seconds: started.elapsed().as_secs_f64(),
+        });
+        Ok(done)
+    })?;
     Ok((done, resumed.into_inner()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encode_settings::{Deinterlace, VideoCodec};
+
+    fn record(ranges: serde_json::Value) -> SegmentRecord {
+        serde_json::from_value(serde_json::json!({
+            "name": "vts1t-v1-c1..1", "domain": "vts1t", "file": "x.vob", "routed": false,
+            "cells": [{
+                "ref": "vts1t/v1c1", "vob": 1, "cell": 1, "first_pts": 0, "last_pts": 90000,
+                "sectors": 10, "ranges": ranges, "nav_packs": 1, "nav_id_mismatches": 0,
+                "referenced": true, "angle": false, "ifo_duration": 1.0
+            }],
+            "streams": [], "sectors_written": 10, "sectors_skipped": 0, "origin_ptm": null,
+            "subpictures": [], "button_sets": [], "warnings": []
+        }))
+        .expect("segment record shape")
+    }
+
+    #[test]
+    fn encode_fingerprint_changes_with_the_disc_and_the_sectors() {
+        let video = VideoSettings {
+            codec: VideoCodec::SvtAv1,
+            quality: 24,
+            preset: "8".into(),
+            ten_bit: true,
+            deinterlace: Deinterlace::Bwdif,
+            upscale: false,
+        };
+        let geometry = FrameGeometry::plan(&BTreeMap::new(), false);
+        let audio = AudioSettings::default();
+        let choices = |source| EncodeChoices {
+            geometry: &geometry,
+            video: &video,
+            audio: &audio,
+            source,
+            jobs: 1,
+        };
+        let r = record(serde_json::json!([[0, 9]]));
+        let base = encode_fingerprint(&choices("disc-a"), &r, "f");
+        assert_eq!(base, encode_fingerprint(&choices("disc-a"), &r, "f"));
+        assert_ne!(base, encode_fingerprint(&choices("disc-b"), &r, "f"));
+        let moved = record(serde_json::json!([[100, 109]]));
+        assert_ne!(base, encode_fingerprint(&choices("disc-a"), &moved, "f"));
+    }
 }

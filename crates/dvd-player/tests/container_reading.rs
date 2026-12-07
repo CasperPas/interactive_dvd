@@ -131,6 +131,20 @@ fn detection_falls_back_with_a_notice() {
     assert!(matches!(detect(&text).0, Detection::Plain));
 }
 
+#[test]
+fn files_cut_off_inside_the_ebml_header_play_plainly() {
+    let whole = sample_mkv("1.1", b"{}");
+    // The EBML header element is 12 + 18 bytes long; cut inside it.
+    for len in [4, 13, 20, 29] {
+        let cut = temp_file(&format!("cut{len}.mkv"), &whole[..len]);
+        assert!(probe_matroska(&cut).expect("reads").is_none(), "{len}");
+        assert!(matches!(detect(&cut).0, Detection::Plain), "{len}");
+    }
+    // Past the header the file is Matroska, so damage there gets the notice.
+    let damaged = temp_file("damaged.mkv", &whole[..40]);
+    assert!(matches!(detect(&damaged).0, Detection::Fallback { .. }));
+}
+
 /// A zip with stored entries (and one deflated, which is ignored).
 fn zip(entries: &[(&str, &[u8], u16)]) -> Vec<u8> {
     let crc = |d: &[u8]| {

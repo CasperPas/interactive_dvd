@@ -3,7 +3,8 @@
 //! plan -> extract -> encode -> measure -> manifest -> mux -> verify, in a
 //! work directory that a rerun resumes from (extracted segments and encoded
 //! segments with unchanged settings are reused; joining and muxing are
-//! redone, they are cheap). Progress goes out as [`PackEvent`]s; a
+//! redone, they are cheap). A work directory made for another disc is
+//! refused. Progress goes out as [`PackEvent`]s; a
 //! [`CancelToken`] stops the job and any running ffmpeg.
 
 use dvd_core::manifest::{apply_structure, build_navigation};
@@ -17,7 +18,7 @@ use crate::ffmpeg_process::run_ffmpeg;
 use crate::job_events::{CancelToken, EventSender, PackEvent, PackStage};
 use crate::job_manifest::{ManifestInputs, prepare_mux};
 use crate::job_options::{PackOptions, PackSummary};
-use crate::job_segments::{encode_all, plan_geometry, select_segments};
+use crate::job_segments::{EncodeChoices, encode_all, plan_geometry, select_segments};
 use crate::job_tracks::{MUX_DIR, TrackInputs, build_tracks};
 use crate::matroska_mux::mux_args;
 use crate::segment_encoder::nav_span;
@@ -48,7 +49,6 @@ impl PackJob {
     pub fn run(&self, events: &EventSender, cancel: &CancelToken) -> Result<PackSummary> {
         let o = &self.options;
         let work = o.work_dir.as_path();
-        std::fs::create_dir_all(work.join(MUX_DIR)).map_err(io_err(work))?;
         events.send(PackEvent::Stage(PackStage::Parsing));
         let tools = FfmpegTools::locate(o.ffmpeg.as_deref())?;
         events.info(format!(
@@ -71,7 +71,10 @@ impl PackJob {
 
         cancel.check()?;
         events.send(PackEvent::Stage(PackStage::Extracting));
+        // Claims the work directory for this disc first (refusing one made
+        // for another disc), so nothing is written into a foreign one.
         let extraction = extract_work_dir(source.as_ref(), &disc, work, events, cancel)?;
+        std::fs::create_dir_all(work.join(MUX_DIR)).map_err(io_err(work))?;
         let records = &extraction.report.records;
         let chosen = select_segments(records, &nav);
         events.info(format!(
@@ -93,7 +96,18 @@ impl PackJob {
 
         events.send(PackEvent::Stage(PackStage::Encoding));
         let (segments, resumed) = encode_all(
-            &tools, work, &chosen, &geometry, &o.video, &o.audio, o.jobs, events, cancel,
+            &tools,
+            work,
+            &chosen,
+            &EncodeChoices {
+                geometry: &geometry,
+                video: &o.video,
+                audio: &o.audio,
+                source: &extraction.source.key(),
+                jobs: o.jobs,
+            },
+            events,
+            cancel,
         )?;
 
         events.send(PackEvent::Stage(PackStage::Measuring));

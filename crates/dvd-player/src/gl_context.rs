@@ -4,13 +4,14 @@
 //! context is created on that context (with eframe's GL function resolver)
 //! and kept in a thread-local, because it may only be used on the GL
 //! thread. Each frame, a paint callback renders the current video frame
-//! into the window's framebuffer before egui draws the overlay and HUD.
+//! into the framebuffer eframe has bound (the window's) before egui draws
+//! the overlay and HUD.
 
 use std::cell::RefCell;
 use std::ffi::{CStr, c_void};
 use std::sync::Arc;
 
-use dvd_mpv_sys::{MpvError, RenderContext};
+use dvd_mpv_sys::{MpvError, RenderContext, bound_draw_framebuffer};
 use eframe::{egui, egui_glow};
 
 use crate::mpv::MpvPlayer;
@@ -47,9 +48,9 @@ pub fn release_renderer() {
 
 /// A paint callback that draws the video over `rect` (the whole window).
 pub fn video_paint_callback(rect: egui::Rect) -> egui::PaintCallback {
-    let callback = egui_glow::CallbackFn::new(|info, _painter| {
+    let callback = egui_glow::CallbackFn::new(|info, painter| {
         let [w, h] = info.screen_size_px;
-        render_video(w as i32, h as i32);
+        render_video(bound_draw_framebuffer(painter.gl()), w as i32, h as i32);
     });
     egui::PaintCallback {
         rect,
@@ -57,12 +58,14 @@ pub fn video_paint_callback(rect: egui::Rect) -> egui::PaintCallback {
     }
 }
 
-/// Renders mpv's current frame into the default framebuffer.
-fn render_video(width: i32, height: i32) {
+/// Renders mpv's current frame into framebuffer `fbo`: the one eframe has
+/// bound for this paint (the window's default framebuffer today), the same
+/// one the backdrop blur reads back.
+fn render_video(fbo: i32, width: i32, height: i32) {
     RENDERER.with(|r| {
         if let Some(ctx) = r.borrow().as_ref() {
             ctx.update();
-            if let Err(e) = ctx.render(0, width, height, true) {
+            if let Err(e) = ctx.render(fbo, width, height, true) {
                 plog!("render", "{e}");
             }
         }

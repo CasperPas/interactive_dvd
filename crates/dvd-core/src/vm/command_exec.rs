@@ -20,29 +20,40 @@ enum Step {
     Transfer(Transfer),
 }
 
-/// Upper bound of commands evaluated in one list run (Goto loops).
+/// Upper bound of commands evaluated in one list run (Goto loops); a list
+/// that reaches it ends as if it ran off its end, as in libdvdnav.
 const LIST_BUDGET: usize = 100_000;
 
-/// Runs `commands` from the first line. Returns the transfer that ended
-/// the list, or `None` when it ran off the end or hit Break.
+/// The event's shared command budget ran out in the middle of a list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BudgetSpent;
+
+/// Runs `commands` from the first line, taking one unit of `budget` (the
+/// per-event allowance shared by every list) per command. Returns the
+/// transfer that ended the list, or `None` when it ran off the end or hit
+/// Break; `Err` when `budget` ran out first.
 pub fn run_commands(
     commands: &[VmCommand],
     regs: &mut Registers,
     rng: &mut Rng,
-) -> Option<Transfer> {
+    budget: &mut usize,
+) -> Result<Option<Transfer>, BudgetSpent> {
     let mut line = 0usize;
     for _ in 0..LIST_BUDGET {
-        let command = commands.get(line)?;
+        let Some(command) = commands.get(line) else {
+            return Ok(None);
+        };
+        *budget = budget.checked_sub(1).ok_or(BudgetSpent)?;
         match execute(&command.decoded, regs, rng) {
             Step::Next => line += 1,
             // Goto 0 behaves as "next line", as in libdvdnav.
             Step::Goto(0) => line += 1,
             Step::Goto(n) => line = usize::from(n) - 1,
-            Step::Break => return None,
-            Step::Transfer(t) => return Some(t),
+            Step::Break => return Ok(None),
+            Step::Transfer(t) => return Ok(Some(t)),
         }
     }
-    None
+    Ok(None)
 }
 
 fn holds(cond: &Option<Condition>, regs: &Registers) -> bool {
