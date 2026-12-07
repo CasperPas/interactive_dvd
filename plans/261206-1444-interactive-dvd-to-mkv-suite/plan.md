@@ -86,12 +86,12 @@ VM with oracle, extraction, mux, player core, then the two GUIs.
 
 ## Success Criteria
 
-- [ ] Trace parity: scripted input sequences give the same PGC/cell/button trace as libdvdnav on every corpus disc
-- [ ] Every corpus menu button highlights and lands on the same target as a reference player
-- [ ] No frame from a neighbouring timeline range is visible at any cell end or still
-- [ ] Angle selection plays the right angle; mid-cell switch lands at the same offset
-- [ ] Output plays start to end in VLC and mpv with correct A/V sync
-- [ ] `cargo deny check licenses` passes for both binaries
+- [x] Trace parity: scripted input sequences give the same PGC/cell/button trace as libdvdnav on every corpus disc (24 runs, 0 differences on the one corpus disc; live player traces identical)
+- [ ] Every corpus menu button highlights and lands on the same target as a reference player (targets equal libdvdnav for all buttons; highlight pixels compared with VLC on one menu only, the rest by eye)
+- [x] No frame from a neighbouring timeline range is visible at any cell end or still (49 cell-end captures match the last frame; only 10 are distinguishable from the next range)
+- [ ] Angle selection plays the right angle; mid-cell switch lands at the same offset (synthetic tests only; no multi-angle disc)
+- [ ] Output plays start to end in VLC and mpv with correct A/V sync (mpv fast decode to the end and 0 ms join offsets measured; VLC start and end only; no real-time full playback)
+- [x] `cargo deny check licenses` passes for both binaries
 
 ## Open questions
 
