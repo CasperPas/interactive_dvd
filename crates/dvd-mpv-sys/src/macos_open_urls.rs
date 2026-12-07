@@ -44,10 +44,15 @@ pub enum OpenUrlsError {
 /// event delivered at launch or while running).
 ///
 /// Installs once per process: a second call fails with
-/// [`OpenUrlsError::MethodExists`]. Paths that are not `file:` URLs are dropped.
+/// [`OpenUrlsError::AlreadyInstalled`]. Paths that are not `file:` URLs are dropped.
 pub fn install(callback: OpenCallback) -> Result<(), OpenUrlsError> {
     type OpenUrlsFn = unsafe extern "C" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject);
     let class = delegate_class()?;
+    // The callback is stored before the method is added, so the method can
+    // never run without it.
+    CALLBACK
+        .set(callback)
+        .map_err(|_| OpenUrlsError::AlreadyInstalled)?;
     let method: OpenUrlsFn = open_urls_method;
     // SAFETY: `IMP` is an untyped function pointer. The runtime calls the method
     // with the `v@:@@` signature passed to `class_addMethod` below, which is the
@@ -64,12 +69,11 @@ pub fn install(callback: OpenCallback) -> Result<(), OpenUrlsError> {
             c"v@:@@".as_ptr(),
         )
     };
-    if !Bool::from_raw(added).as_bool() {
-        return Err(OpenUrlsError::MethodExists);
+    if Bool::from_raw(added).as_bool() {
+        Ok(())
+    } else {
+        Err(OpenUrlsError::MethodExists)
     }
-    CALLBACK
-        .set(callback)
-        .map_err(|_| OpenUrlsError::AlreadyInstalled)
 }
 
 /// The class of the application's delegate (winit's delegate), which
