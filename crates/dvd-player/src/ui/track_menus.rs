@@ -39,16 +39,19 @@ impl TrackMenus {
     }
 }
 
-fn track_label(n: usize, id: Option<i64>, tracks: &[MediaTrack]) -> String {
-    match id.and_then(|id| tracks.iter().find(|t| t.id == id)) {
+/// Label of the `kind` track with mpv id `id`. mpv ids are numbered per
+/// kind, so an audio and a subtitle track can share one id: match both.
+fn track_label(n: usize, kind: TrackKind, id: Option<i64>, tracks: &[MediaTrack]) -> String {
+    let found = id.and_then(|id| tracks.iter().find(|t| t.kind == kind && t.id == id));
+    match found {
         Some(t) => format!("{n}. {}", t.label()),
         None => format!("{n}. (not in this file)"),
     }
 }
 
 fn dvd_menus(m: &crate::dvd::DvdStreamMenus, tracks: &[MediaTrack]) -> TrackMenus {
-    let item = |i: usize, o: &DvdStreamOption, selected: bool, command| MenuItem {
-        label: track_label(i + 1, o.mpv_id, tracks),
+    let item = |i: usize, kind: TrackKind, o: &DvdStreamOption, selected: bool, command| MenuItem {
+        label: track_label(i + 1, kind, o.mpv_id, tracks),
         selected,
         command,
     };
@@ -60,6 +63,7 @@ fn dvd_menus(m: &crate::dvd::DvdStreamMenus, tracks: &[MediaTrack]) -> TrackMenu
             let selected = m.audio_current == Some(o.logical);
             item(
                 i,
+                TrackKind::Audio,
                 o,
                 selected,
                 PlayerCommand::Vm(Event::SetAudio(o.logical)),
@@ -75,6 +79,7 @@ fn dvd_menus(m: &crate::dvd::DvdStreamMenus, tracks: &[MediaTrack]) -> TrackMenu
         let selected = m.subtitles_on && m.subtitle_current == o.logical;
         item(
             i,
+            TrackKind::Sub,
             o,
             selected,
             PlayerCommand::Vm(Event::SetSubpicture(o.logical | 0x40)),
@@ -146,4 +151,44 @@ pub fn menu_button(
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(id: i64, kind: TrackKind, title: &str) -> MediaTrack {
+        MediaTrack {
+            id,
+            kind,
+            lang: None,
+            title: Some(title.to_owned()),
+            codec: None,
+            channels: None,
+            selected: false,
+            external: false,
+            src_id: None,
+            ff_index: None,
+        }
+    }
+
+    #[test]
+    fn label_matches_the_kind_when_audio_and_subtitle_share_an_id() {
+        let tracks = [
+            track(1, TrackKind::Audio, "English 5.1"),
+            track(1, TrackKind::Sub, "English subtitles"),
+        ];
+        assert_eq!(
+            track_label(1, TrackKind::Sub, Some(1), &tracks),
+            "1. English subtitles"
+        );
+        assert_eq!(
+            track_label(1, TrackKind::Audio, Some(1), &tracks),
+            "1. English 5.1"
+        );
+        assert_eq!(
+            track_label(2, TrackKind::Sub, Some(2), &tracks),
+            "2. (not in this file)"
+        );
+    }
 }
