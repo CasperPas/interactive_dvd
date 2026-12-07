@@ -12,7 +12,8 @@
    collected; two references to one library under different names (symlink vs. versioned name); bash 3.2
    (the macOS default) with `set -u` and empty arrays; `codesign --deep` order.
 3. `LSMinimumSystemVersion` says 11.0, but Homebrew bottles target the Mac they were made for. Take the
-   highest `minos` of the bundled Mach-O files (`vtool -show-build`) instead.
+   major version of the highest `minos` of the bundled files (`vtool -show-build`): the exact value (27.2)
+   kept the player from opening on macOS 27.0.1.
 4. App icons: make an `.icns` from `packaging/icons/interdvd.svg` if the Mac's own tools can.
 5. `cargo install cargo-about --locked --features cli` for the notices; `cargo install cargo-deny --locked`,
    then `cargo deny check licenses`. List the licence of each bundled dylib; report any GPL one.
