@@ -14,6 +14,7 @@ use crate::cli_options::CliOptions;
 use crate::frame_stats::FrameStats;
 use crate::mpv::mpv_events::{PlayerEvent, drain, observe_properties};
 use crate::mpv::{AudioStart, MpvPlayer};
+use crate::open_requests::OpenRequests;
 use crate::overlay::overlay_textures::OverlayTextures;
 use crate::player_settings::SettingsStore;
 use crate::script::{InputInjector, Script, ScriptRunner};
@@ -54,6 +55,8 @@ pub struct PlayerApp {
     pub(crate) mute_from_cli: bool,
     pub(crate) frames: FrameStats,
     pub(crate) gpu_times: Vec<Duration>,
+    /// Files the OS asked to open; the last one is taken on the next frame.
+    pub(crate) open_requests: OpenRequests,
 }
 
 impl std::fmt::Debug for PlayerApp {
@@ -71,8 +74,10 @@ impl PlayerApp {
         lib: Arc<MpvLibrary>,
         cli: CliOptions,
         scripts: Vec<Script>,
+        open_requests: OpenRequests,
     ) -> anyhow::Result<Self> {
         dvd_ui_theme::apply(&cc.egui_ctx);
+        open_requests.attach(&cc.egui_ctx);
         let settings = SettingsStore::open();
         let audio = AudioStart {
             volume: settings.current.volume,
@@ -125,6 +130,7 @@ impl PlayerApp {
             mute_from_cli: cli.mute,
             frames: FrameStats::default(),
             gpu_times: Vec::new(),
+            open_requests,
         };
         if let Some(file) = &cli.file {
             app.open(&cc.egui_ctx, file);
@@ -162,6 +168,10 @@ impl eframe::App for PlayerApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now = Instant::now();
         self.frames.frame_begin(now);
+        if let Some(path) = self.open_requests.take_last() {
+            plog!("open", "requested by the system: {}", path.display());
+            self.dropped(ctx, path);
+        }
         let events = drain(self.mpv.core(), &mut self.display, EVENTS_PER_FRAME);
         let mut next = None;
         for event in &events {

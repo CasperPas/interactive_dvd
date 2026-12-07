@@ -107,7 +107,9 @@ impl PlayerApp {
     }
 
     /// A dropped subtitle file is added to the open file; anything else opens.
-    fn dropped(&mut self, ctx: &egui::Context, path: PathBuf) {
+    /// Opens a dropped or otherwise requested file, or adds it as subtitles
+    /// when a disc is already playing and the file is a subtitle.
+    pub(crate) fn dropped(&mut self, ctx: &egui::Context, path: PathBuf) {
         let subtitle = path
             .extension()
             .and_then(|e| e.to_str())

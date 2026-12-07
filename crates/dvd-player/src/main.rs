@@ -14,6 +14,7 @@ use dvd_mpv_sys::MpvLibrary;
 use dvd_player::app::PlayerApp;
 use dvd_player::cli_options::CliOptions;
 use dvd_player::mpv::libmpv_locator;
+use dvd_player::open_requests::OpenRequests;
 use dvd_player::script::load_scripts;
 use dvd_player::ui::window_chrome::ChromeStyle;
 use dvd_player::{player_log, plog};
@@ -79,10 +80,49 @@ fn run() -> anyhow::Result<()> {
         ),
         ..Default::default()
     };
-    eframe::run_native(
-        "InterDVD Player",
-        options,
-        Box::new(move |cc| Ok(Box::new(PlayerApp::new(cc, lib, cli, scripts)?))),
-    )
-    .map_err(|e| anyhow!("window: {e}"))
+    let open_requests = OpenRequests::default();
+    let create = {
+        let open_requests = open_requests.clone();
+        Box::new(move |cc: &eframe::CreationContext<'_>| {
+            Ok(
+                Box::new(PlayerApp::new(cc, lib, cli, scripts, open_requests)?)
+                    as Box<dyn eframe::App>,
+            )
+        })
+    };
+    run_window(options, open_requests, create)
+}
+
+/// Runs the window on Windows and Linux: eframe's own event loop.
+#[cfg(not(target_os = "macos"))]
+fn run_window(
+    options: eframe::NativeOptions,
+    _open_requests: OpenRequests,
+    create: eframe::AppCreator<'_>,
+) -> anyhow::Result<()> {
+    eframe::run_native("InterDVD Player", options, create).map_err(|e| anyhow!("window: {e}"))
+}
+
+/// Runs the window on macOS. The event loop is built here instead of inside
+/// `eframe::run_native`, so the open-document hook can be added to winit's
+/// application delegate (created with the loop) before the loop starts.
+#[cfg(target_os = "macos")]
+fn run_window(
+    options: eframe::NativeOptions,
+    open_requests: OpenRequests,
+    create: eframe::AppCreator<'_>,
+) -> anyhow::Result<()> {
+    let event_loop = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event()
+        .build()
+        .map_err(|e| anyhow!("window: {e}"))?;
+    let mut app = eframe::create_native("InterDVD Player", options, create, &event_loop);
+    let hook_side = open_requests.clone();
+    if let Err(e) = dvd_mpv_sys::macos_open_urls::install(Box::new(move |paths| {
+        hook_side.push(paths);
+    })) {
+        plog!("open", "files from Finder cannot be opened here: {e}");
+    }
+    event_loop
+        .run_app(&mut app)
+        .map_err(|e| anyhow!("window: {e}"))
 }

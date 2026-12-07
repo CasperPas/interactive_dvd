@@ -28,3 +28,9 @@ rfd = "0.18"
 # Per-user config directory for the remembered volume (MIT/Apache; the
 # `directories` family pulls an MPL-2.0 crate).
 etcetera = "0.11"
+
+# macOS only: the event loop is built here so the open-document hook can be
+# added to winit's delegate (same winit as eframe 0.38 uses).
+[target.'cfg(target_os = "macos")'.dependencies]
+# Same feature set as eframe's winit (no defaults), so the lock gains no new crates.
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }

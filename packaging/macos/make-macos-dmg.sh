@@ -95,8 +95,42 @@ info_plist() { # name exe id
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>Copyright 2026 Le Tuan Linh. Apache-2.0.</string>
+EOF
+    # Optional extra keys (the player's document types), inserted before </dict>.
+    if [ -n "${4:-}" ]; then printf '%s\n' "$4"; fi
+    cat <<'EOF'
 </dict>
 </plist>
+EOF
+}
+
+# Document type of the player: it opens Matroska files from Finder as a viewer,
+# as an alternate choice (the user's default app for .mkv is not changed).
+player_document_types() {
+    cat <<'EOF'
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.matroska.mkv</string>
+      <key>UTTypeDescription</key><string>Matroska video</string>
+      <key>UTTypeConformsTo</key><array><string>public.movie</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key><array><string>mkv</string></array>
+        <key>public.mime-type</key><array><string>video/x-matroska</string></array>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Matroska video</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>org.matroska.mkv</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>mkv</string></array>
+    </dict>
+  </array>
 EOF
 }
 
@@ -124,7 +158,7 @@ merge() {
         "$stage/Licences/libmpv"
     cp "$uni/bin/dvd-player" "$player/MacOS/"
     cp "$uni/lib/"*.dylib "$player/Frameworks/"
-    info_plist "InterDVD Player" dvd-player org.interdvd.player >"$player/Info.plist"
+    info_plist "InterDVD Player" dvd-player org.interdvd.player "$(player_document_types)" >"$player/Info.plist"
     cp "$uni/bin/dvd-packer-gui" "$packer/MacOS/"
     info_plist "InterDVD Packer" dvd-packer-gui org.interdvd.packer >"$packer/Info.plist"
     cp "$uni/bin/dvd-packer-cli" "$stage/Command line/"

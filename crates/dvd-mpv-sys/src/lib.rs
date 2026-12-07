@@ -30,6 +30,8 @@ mod error;
 )]
 pub mod ffi;
 mod gl_framebuffer;
+#[cfg(target_os = "macos")]
+pub mod macos_open_urls;
 mod mpv_event;
 mod mpv_handle;
 mod mpv_library;

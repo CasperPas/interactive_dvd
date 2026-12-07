@@ -28,6 +28,7 @@ pub mod frame_stats;
 pub mod gl_context;
 pub mod input;
 pub mod mpv;
+pub mod open_requests;
 pub mod overlay;
 pub mod player_log;
 pub mod player_settings;

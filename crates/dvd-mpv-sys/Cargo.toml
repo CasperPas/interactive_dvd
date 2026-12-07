@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "InterDVD: thin libmpv FFI (loaded at run time), its safe wrapper and the player's GL passes"
+description = "InterDVD: thin libmpv FFI (loaded at run time), its safe wrapper, the player's GL passes and the macOS open-document hook"
 
 # The only crate allowed to use `unsafe`: it mirrors the workspace lints except
 # `unsafe_code`, and asks for a SAFETY comment on every unsafe block.
@@ -23,3 +23,8 @@ undocumented_unsafe_blocks = "warn"
 glow = "0.17"
 libloading = "0.9"
 thiserror = { workspace = true }
+
+# The macOS open-document hook adds one Objective-C method to winit's delegate
+# class (same objc2 as winit uses, already in Cargo.lock).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.5"
