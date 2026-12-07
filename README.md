@@ -19,8 +19,9 @@ Using the packages: [docs/user-guide.md](docs/user-guide.md). Design and archite
 
 Early development. `dvd-packer-cli pack` and the `dvd-packer-gui` window convert a disc into one
 interactive `.mkv`; `dvd-player` plays it with its menus behind floating on-screen controls in a
-chromeless window. Packages: Windows `.zip` and `.msi` (made and run on Windows 11); macOS universal
-`.dmg` and Linux `.AppImage` scripts and a release workflow exist but have not run yet (unverified).
+chromeless window. Packages: Windows `.zip` and `.msi` (made and run on Windows 11); macOS Apple
+Silicon `.dmg` (made and run on an M5 Pro, macOS 27.0.1; Intel and universal builds are unverified);
+Linux `.AppImage` scripts and the release workflow exist but have not run yet (unverified).
 
 ## Non-goals
 
@@ -39,6 +40,10 @@ chromeless window. Packages: Windows `.zip` and `.msi` (made and run on Windows 
   `-Dgpl=false`). Prebuilt GPL builds are not suitable. On Windows, `tools/fetch-libmpv.ps1` downloads
   the pinned `mpv-dev-lgpl-x86_64` build (zhongfly/mpv-winbuild), checks its SHA-256 and unpacks it into
   `third_party/libmpv/` (git-ignored; needs `7z` on `PATH`). The workspace builds without it.
+  On macOS, `tools/make-lgpl-libmpv.sh PREFIX` builds it (FFmpeg, libplacebo and mpv, pinned by SHA-256;
+  needs `brew install meson ninja nasm pkg-config libass` and `python3 -m pip install jinja2`), and
+  `--libmpv PREFIX/lib/libmpv.2.dylib` or `IDVD_LIBMPV` points the player at it. ffmpeg comes from
+  `brew install ffmpeg`; the packer app also finds it in the Homebrew folders when started from Finder.
 
 ## Build
 
@@ -121,7 +126,7 @@ cargo run --release -p dvd-packer-cli -- pack --list-presets
 | Option | Meaning |
 |---|---|
 | `--preset` | `archival-av1` (SVT-AV1 CRF 24, 10-bit, default), `fast-hevc-hardware` (NVENC/QSV/AMF HEVC, bwdif), `balanced-upscale` (x265 CRF 20, 10-bit, bwdif, 1080 lines) |
-| `--video-codec` | override: `svt-av1`, `av1-nvenc`, `av1-qsv`, `av1-amf`, `x265`, `hevc-nvenc`, `hevc-qsv`, `hevc-amf` |
+| `--video-codec` | override: `svt-av1`, `av1-nvenc`, `av1-qsv`, `av1-amf`, `x265`, `hevc-nvenc`, `hevc-qsv`, `hevc-amf`, `hevc-videotoolbox` (macOS) |
 | `--quality`, `--speed` | CRF / constant quality; encoder speed preset |
 | `--ten-bit`, `--deinterlace`, `--upscale` | `true`/`false`; `off`/`yadif`/`bwdif`; `true`/`false` |
 | `--audio`, `--lpcm`, `--audio-bitrate` | AC3/DTS/MPEG: `copy`/`opus`/`aac`; LPCM: `flac`/`opus`/`aac`; kbit/s |

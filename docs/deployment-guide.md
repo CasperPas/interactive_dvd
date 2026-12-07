@@ -6,7 +6,7 @@ network access; deployment means producing the packages and publishing them as r
 | OS | Package | Status |
 |---|---|---|
 | Windows x86_64 | `InterDVD-<version>-windows-x86_64.zip` (portable), `.msi` (per-user install) | Made and run on Windows 11 |
-| macOS universal (arm64 + x86_64) | `InterDVD-<version>-macos-universal.dmg` | Scripts written and statically checked; not yet run on a Mac |
+| macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1. Intel and universal builds are scripted, not run |
 | Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Scripts written and statically checked; published labelled unverified |
 
 Every package contains `dvd-player`, `dvd-packer-gui`, `dvd-packer-cli`, an LGPL libmpv as a separate
@@ -62,24 +62,26 @@ extracts the files it would install.
 Release binaries are window applications (no console window). The player shows start-up errors in a
 message box and still writes its log to stderr when that is redirected.
 
-## macOS (universal .dmg)
+## macOS (.dmg)
 
-libmpv and its libraries are compiled natively on each architecture, then joined:
+Build on the Mac itself (Xcode command line tools, Rust, Homebrew):
 
 ```sh
-brew install meson ninja nasm pkg-config libass && python3 -m pip install jinja2
-tools/make-lgpl-libmpv.sh "$HOME/libmpv"                          # on each Mac
+brew install meson ninja nasm pkg-config libass dav1d ffmpeg bash && python3 -m pip install jinja2
+tools/make-lgpl-libmpv.sh "$HOME/libmpv"                          # LGPL libmpv, -Dgpl=false
 packaging/macos/make-macos-dmg.sh slice "$HOME/libmpv" dist/slice-$(uname -m)
-# copy both slices to one Mac, then:
-packaging/macos/make-macos-dmg.sh merge dist/slice-arm64 dist/slice-x86_64 dist
+packaging/macos/make-macos-dmg.sh single dist/slice-arm64 dist    # Apple Silicon .dmg
 ```
 
-`slice` collects libmpv and every non-system library it needs (rewritten to `@rpath`); `merge` joins
-each binary and library with `lipo`, lays out `InterDVD Player.app` (libmpv in `Contents/Frameworks`),
+`brew install ffmpeg` is for running the packer, not for the package (no ffmpeg is bundled). `dav1d`
+is needed by the libmpv build (its AV1 decoder). Run the scripts with Homebrew's `bash`
+(`bash packaging/macos/make-macos-dmg.sh ...`). `slice` collects libmpv and every non-system library it needs (rewritten to
+`@rpath`); `single` lays out one slice as `InterDVD Player.app` (libmpv in `Contents/Frameworks`),
 `InterDVD Packer.app` and `Command line/dvd-packer-cli`, signs ad hoc and writes the `.dmg` with
-`hdiutil`. The apps are not notarised: Gatekeeper asks on first start (right-click > Open). Developer ID
-signing and notarisation are open (see the plan backlog). If the universal build costs too much, ship the
-arm64 slice alone first and say so in the release notes.
+`hdiutil`. The Intel slice (`slice` on an Intel Mac) and the `merge` command that joins both slices
+into a universal `.dmg` are scripted but have not run. The apps are not notarised: macOS blocks the first
+start; users open them through System Settings > Privacy & Security > Open Anyway. Developer ID signing
+and notarisation are open (see the plan backlog).
 
 ## Linux (.AppImage)
 

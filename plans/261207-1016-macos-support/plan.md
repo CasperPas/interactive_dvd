@@ -41,9 +41,9 @@ Sequential. Each phase is run by `phase-implementer` and checked by the controll
 - [ ] `tools/make-lgpl-libmpv.sh` builds; the dylib is `-Dgpl=false` and its FFmpeg has no GPL parts
 - [ ] The test disc packs to one `.mkv` with no verification error
 - [ ] The player shows video (not black, right way up, right size on Retina); menus, highlights, clicks,
-      chapters and audio work; live traces equal the CLI traces
+      chapters and audio work; live traces equal the CLI traces (live traces: 13 of 13 runs equal the CLI traces; evidence `p4/traces/cli`, `p4/traces/live`, `p4/scripts/compare-traces.py`; the other parts still need a person or a rerun)
 - [ ] The pill blur, fullscreen, traffic lights, window drag and resize work
 - [ ] The packer app started from Finder (PATH without Homebrew) finds ffmpeg
-- [ ] Both apps run from the mounted `.dmg` and load no library from `/opt/homebrew` or the build tree
+- [x] Both apps run from the mounted `.dmg` and load no library from `/opt/homebrew` or the build tree (static check of every Mach-O in the mounted image: no `/opt/homebrew`, `/Users` or rpath outside the bundle)
 - [ ] A disc packs with VideoToolbox HEVC, cells starting on keyframes; an `.mkv` opens in the player from Finder
-- [ ] 224+ tests pass; clippy and fmt clean; `cargo deny check licenses` ok
+- [x] 224+ tests pass; clippy and fmt clean; `cargo deny check licenses` ok (235 tests passed, 0 failed; clippy 0 warnings; fmt and deny ok)
