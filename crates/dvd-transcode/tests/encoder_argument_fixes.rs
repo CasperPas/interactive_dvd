@@ -14,6 +14,7 @@ fn video(codec: VideoCodec, ten_bit: bool) -> VideoSettings {
         ten_bit,
         deinterlace: Deinterlace::Off,
         upscale: false,
+        advanced: Default::default(),
     }
 }
 
@@ -73,6 +74,7 @@ fn vaapi_uploads_frames_after_the_chain_and_names_its_device() {
         video_file: "enc/s.video.mkv.part",
         filter: "setdar=16/9",
         keyframes: &[0.3],
+        frames_per_second: 25.0,
         video: &v,
         audio,
     });
@@ -90,6 +92,7 @@ fn vaapi_uploads_frames_after_the_chain_and_names_its_device() {
         video_file: "enc/s.video.mkv.part",
         filter: "setdar=16/9",
         keyframes: &[],
+        frames_per_second: 25.0,
         video: &ten,
         audio,
     });

@@ -10,9 +10,12 @@ use dvd_core::manifest::Manifest;
 use dvd_parser::model::AspectRatio;
 use dvd_parser::vob::DomainPlan;
 
+use dvd_parser::model::TvStandard;
+
 use crate::encode_settings::{AudioSettings, VideoSettings};
 use crate::error::Result;
 use crate::extract::SegmentRecord;
+use crate::ffmpeg_command::DEFAULT_FRAME_RATE;
 use crate::ffmpeg_locator::FfmpegTools;
 use crate::frame_geometry::{FrameGeometry, SourceFrame};
 use crate::job_events::{CancelToken, EventSender, PackEvent};
@@ -61,10 +64,27 @@ pub fn plan_geometry(
     FrameGeometry::plan(&domains, upscale)
 }
 
+/// Frames a second of each domain of `plans`: 25 for PAL, 30000/1001 for
+/// NTSC (the keyframe distance in seconds is turned into frames with it).
+pub fn plan_frame_rates(plans: &[DomainPlan]) -> BTreeMap<String, f64> {
+    plans
+        .iter()
+        .map(|p| {
+            let fps = match p.input.video.standard {
+                TvStandard::Ntsc => 30_000.0 / 1_001.0,
+                TvStandard::Pal | TvStandard::Reserved(_) => DEFAULT_FRAME_RATE,
+            };
+            (p.input.domain.clone(), fps)
+        })
+        .collect()
+}
+
 /// How the segments of one pack are encoded.
 #[derive(Debug, Clone, Copy)]
 pub struct EncodeChoices<'a> {
     pub geometry: &'a FrameGeometry,
+    /// Frames a second of each domain (keyframe distances in seconds are frames).
+    pub frames_per_second: &'a BTreeMap<String, f64>,
     pub video: &'a VideoSettings,
     pub audio: &'a AudioSettings,
     /// [`SourceFingerprint::key`](crate::source_fingerprint::SourceFingerprint::key)
@@ -124,6 +144,11 @@ pub fn encode_all(
         let plan = SegmentPlan {
             record: r,
             filter: &filters[i],
+            frames_per_second: choices
+                .frames_per_second
+                .get(&r.domain)
+                .copied()
+                .unwrap_or(DEFAULT_FRAME_RATE),
             settings: &fingerprints[i],
             video,
             audio,
@@ -166,11 +191,14 @@ mod tests {
             ten_bit: true,
             deinterlace: Deinterlace::Bwdif,
             upscale: false,
+            advanced: Default::default(),
         };
         let geometry = FrameGeometry::plan(&BTreeMap::new(), false);
         let audio = AudioSettings::default();
+        let rates = BTreeMap::new();
         let choices = |source| EncodeChoices {
             geometry: &geometry,
+            frames_per_second: &rates,
             video: &video,
             audio: &audio,
             source,
@@ -195,11 +223,14 @@ mod tests {
             ten_bit: true,
             deinterlace: Deinterlace::Off,
             upscale: false,
+            advanced: Default::default(),
         };
         let geometry = FrameGeometry::plan(&BTreeMap::new(), false);
         let audio = AudioSettings::default();
+        let rates = BTreeMap::new();
         let choices = EncodeChoices {
             geometry: &geometry,
+            frames_per_second: &rates,
             video: &video,
             audio: &audio,
             source: "disc-a",

@@ -8,11 +8,15 @@ use dvd_transcode::{
     VideoCodec, default_work_dir,
 };
 
+use super::encoder_option_listing::print_encoder_options;
 use super::event_printer::EventPrinter;
 use super::pack_args::PackArgs;
 
 /// Runs the `pack` subcommand.
 pub fn run(args: &PackArgs) -> anyhow::Result<()> {
+    if let Some(selected) = &args.list_encoder_options {
+        return print_encoder_options(selected);
+    }
     let mut tools = FfmpegTools::locate(args.ffmpeg.as_deref())?;
     let cancel = CancelToken::new();
     let on_ctrl_c = cancel.clone();

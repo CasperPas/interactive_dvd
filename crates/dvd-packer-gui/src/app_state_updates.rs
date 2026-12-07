@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use dvd_transcode::{PackEvent, PackSummary, TranscodeError, check_structure};
 
+use crate::advanced_choices::TestState;
 use crate::app_state::{AppState, DiscStatus, JobStatus, ToolsStatus};
 use crate::loaded_data::ToolsInfo;
 use crate::settings_mapping::default_output;
@@ -35,7 +36,12 @@ impl AppState {
                 };
                 self.recheck_structure();
             }
-            WorkerMessage::ToolsProbed(result) => self.tools_probed(result),
+            WorkerMessage::ToolsProbed { request, result } => {
+                // A check started before a newer ffmpeg choice is out of date.
+                if request == self.tools_request {
+                    self.tools_probed(result);
+                }
+            }
             WorkerMessage::Pack(event) => {
                 match &event {
                     PackEvent::Info(l) => self.push_log(l.clone()),
@@ -47,6 +53,9 @@ impl AppState {
                 }
             }
             WorkerMessage::PackFinished(result) => self.pack_finished(result),
+            WorkerMessage::SettingsTested { settings, outcome } => {
+                self.settings_test = TestState::Done { settings, outcome };
+            }
         }
     }
 

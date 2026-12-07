@@ -8,12 +8,14 @@ use std::time::Instant;
 
 use eframe::egui;
 
+use crate::advanced_choices::{TestState, extra_text_of};
 use crate::app::PackerApp;
 use crate::app_state::{DiscStatus, JobStatus, ToolsStatus, UiAction};
 use crate::automation_log::AutomationLog;
 use crate::automation_script::Step;
 use crate::progress_model::FooterStage;
 use crate::screenshot::{CaptureResult, request};
+use dvd_transcode::VideoCodec;
 
 /// Longest a wait step may take before the run gives up, seconds.
 const WAIT_LIMIT: f64 = 3600.0;
@@ -106,6 +108,7 @@ impl Automation {
                     s.settings.preset = None;
                 }
             }
+            Step::Ffmpeg(path) => app.act(UiAction::UseFfmpeg(Some(path.clone()))),
             Step::Output(path) => {
                 s.output = Some(path.clone());
                 s.output_is_default = false;
@@ -125,7 +128,49 @@ impl Automation {
             },
             Step::Tab(tab) => s.tab = *tab,
             Step::Expand => s.structure_open = Some(true),
+            Step::Encoder(name) => match name.parse::<VideoCodec>() {
+                Ok(codec) => {
+                    if !s.choose_encoder(codec) {
+                        self.log.line(&format!("encoder {name} is not available"));
+                    }
+                }
+                Err(e) => self.log.line(&e),
+            },
+            Step::Advanced(id, value) => {
+                if let Some(v) = &mut s.settings.video {
+                    v.advanced.insert(id.clone(), value.clone());
+                    s.settings.preset = None;
+                    s.advanced_extra = extra_text_of(v);
+                }
+            }
+            Step::AdvancedOff(id) => {
+                if let Some(v) = &mut s.settings.video {
+                    v.advanced.remove(id);
+                    s.settings.preset = None;
+                    s.advanced_extra = extra_text_of(v);
+                }
+            }
+            Step::AdvancedSection(open) => s.advanced_open = Some(*open),
+            Step::TestSettings => app.act(UiAction::TestSettings),
+            Step::WaitTest => {
+                if matches!(s.settings_test, TestState::Testing) {
+                    return false;
+                }
+                let line = match &s.settings_test {
+                    TestState::Done {
+                        outcome: Ok(()), ..
+                    } => "works".to_owned(),
+                    TestState::Done {
+                        outcome: Err(why), ..
+                    } => format!("refused: {why}"),
+                    _ => "not tested".to_owned(),
+                };
+                self.log.line(&format!("test settings: {line}"));
+            }
             Step::Screenshot(path) => return self.screenshot(ctx, path, frames),
+            Step::WindowSize(w, h) => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(*w, *h)))
+            }
             Step::Start => {
                 app.act(UiAction::Start);
                 self.log

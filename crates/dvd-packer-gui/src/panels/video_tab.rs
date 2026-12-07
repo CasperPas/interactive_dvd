@@ -1,16 +1,18 @@
 //! Video tab: encoder (hardware and software groups, only those that passed
 //! their probe), quality, speed preset, 10-bit, deinterlacing, optional
-//! upscale and the number of parallel encodes. Encoders that did not pass
-//! are listed below with the reason.
+//! upscale, the advanced options of the encoder and the number of parallel
+//! encodes. Encoders that did not pass are listed below with the reason.
 
 use eframe::egui;
 
 use dvd_transcode::{Deinterlace, VideoCodec, VideoSettings};
 use dvd_ui_theme::spacing;
 
-use crate::app_state::AppState;
+use crate::advanced_choices::take_codec;
+use crate::app_state::{AppState, UiAction};
+use crate::panels::advanced_video::{self, AdvancedRequest};
 
-pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
+pub fn show(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>) {
     let Some(info) = state.tools() else {
         ui.weak("Video settings appear once ffmpeg has been checked.");
         return;
@@ -31,11 +33,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
         .encoder_probe(selected)
         .and_then(|p| p.ten_bit.reason().map(str::to_owned))
         .unwrap_or_else(|| "this encoder has no 10-bit output".to_owned());
+    let open = state.advanced_open.take();
     let Some(video) = state.settings.video.as_mut() else {
         return;
     };
     let before = video.clone();
     let spec = video.codec.spec();
+    let (extra_text, stash) = (&mut state.advanced_extra, &mut state.advanced_stash);
     egui::Grid::new("video-settings")
         .num_columns(2)
         .spacing([spacing::L, spacing::S])
@@ -50,7 +54,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                             let selected = video.codec == *c;
                             if ui.selectable_label(selected, c.spec().label).clicked() && !selected
                             {
-                                select_codec(video, *c, &ten_bit_ok);
+                                take_codec(video, *c, &ten_bit_ok, extra_text, stash);
                             }
                         }
                     }
@@ -101,6 +105,11 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
             ui.checkbox(&mut video.upscale, "scale to 1080 lines with square pixels");
             ui.end_row();
         });
+    ui.add_space(spacing::S);
+    let request = advanced_video::show(ui, video, extra_text, &state.settings_test, open);
+    if request == Some(AdvancedRequest::TestSettings) {
+        actions.push(UiAction::TestSettings);
+    }
     if *video != before {
         state.settings.preset = None;
     }
@@ -117,19 +126,6 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
                 ui.weak(format!("{}: {why}", codec.spec().label));
             }
         });
-}
-
-/// Takes `codec` with its defaults: the preset's speed, a quality inside its
-/// range, and 10-bit only when the encoder can do it.
-fn select_codec(video: &mut VideoSettings, codec: VideoCodec, ten_bit_ok: &[VideoCodec]) {
-    video.codec = codec;
-    video.preset = codec.default_preset().to_owned();
-    if let Some(q) = codec.spec().quality {
-        video.quality = video.quality.clamp(q.min, q.max);
-    }
-    if !ten_bit_ok.contains(&codec) {
-        video.ten_bit = false;
-    }
 }
 
 /// `hevc-nvenc q24 p5, 8-bit, bwdif`.

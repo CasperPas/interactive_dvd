@@ -3,6 +3,7 @@
 //! choices and shows progress; parsing, probing and packing run on worker
 //! threads and report over a channel.
 
+pub mod advanced_choices;
 pub mod app;
 pub mod app_state;
 mod app_state_updates;

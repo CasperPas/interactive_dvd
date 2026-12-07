@@ -16,6 +16,7 @@ fn settings(codec: VideoCodec, ten_bit: bool) -> VideoSettings {
         ten_bit,
         deinterlace: Deinterlace::Off,
         upscale: false,
+        advanced: Default::default(),
     }
 }
 

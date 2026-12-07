@@ -9,8 +9,10 @@
 
 use dvd_core::manifest::{apply_structure, build_navigation};
 
-use crate::encode_presets::check_settings;
-use crate::error::{Result, io_err};
+use crate::encode_presets::{check_settings, check_settings_probed};
+use crate::encoder_options::validate_advanced;
+use crate::encoder_probe::probe_settings;
+use crate::error::{Result, TranscodeError, io_err};
 use crate::extract::extract_work_dir;
 use crate::ffmpeg_command::concat_args;
 use crate::ffmpeg_locator::FfmpegTools;
@@ -18,7 +20,9 @@ use crate::ffmpeg_process::run_ffmpeg;
 use crate::job_events::{CancelToken, EventSender, PackEvent, PackStage};
 use crate::job_manifest::{ManifestInputs, prepare_mux};
 use crate::job_options::{PackOptions, PackSummary};
-use crate::job_segments::{EncodeChoices, encode_all, plan_geometry, select_segments};
+use crate::job_segments::{
+    EncodeChoices, encode_all, plan_frame_rates, plan_geometry, select_segments,
+};
 use crate::job_tracks::{MUX_DIR, TrackInputs, build_tracks};
 use crate::matroska_mux::mux_args;
 use crate::segment_encoder::nav_span;
@@ -56,8 +60,18 @@ impl PackJob {
             tools.version,
             tools.ffmpeg.display()
         ));
-        tools.probe_encoders(&[o.video.codec], cancel)?;
-        check_settings(&tools, &o.video, &o.audio)?;
+        // Settings without advanced options use the encoder's cached default
+        // probe; with options, the test encode of these exact settings decides.
+        if o.video.advanced.is_empty() {
+            tools.probe_encoders(&[o.video.codec], cancel)?;
+            check_settings(&tools, &o.video, &o.audio)?;
+        } else {
+            tools.read_encoder_options(o.video.codec)?;
+            validate_advanced(&o.video, tools.encoder_option_names(o.video.codec))
+                .map_err(TranscodeError::Settings)?;
+            let probe = probe_settings(&tools, &o.video, cancel)?;
+            check_settings_probed(&tools, &o.video, &o.audio, &probe)?;
+        }
         let source = dvd_parser::open(&o.source)?;
         let disc = dvd_parser::parse_disc(source.as_ref())?;
         disc.warnings.iter().for_each(|w| events.warning(w.clone()));
@@ -94,6 +108,7 @@ impl PackJob {
                 .collect(),
         });
         let geometry = plan_geometry(&extraction.plans, &chosen, o.video.upscale);
+        let frame_rates = plan_frame_rates(&extraction.plans);
 
         events.send(PackEvent::Stage(PackStage::Encoding));
         let (segments, resumed) = encode_all(
@@ -102,6 +117,7 @@ impl PackJob {
             &chosen,
             &EncodeChoices {
                 geometry: &geometry,
+                frames_per_second: &frame_rates,
                 video: &o.video,
                 audio: &o.audio,
                 source: &extraction.source.key(),

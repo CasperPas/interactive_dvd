@@ -1,5 +1,6 @@
 //! Subcommands of `dvd-packer-cli`.
 
+mod encoder_option_listing;
 mod event_printer;
 pub mod extract;
 mod extract_probe;

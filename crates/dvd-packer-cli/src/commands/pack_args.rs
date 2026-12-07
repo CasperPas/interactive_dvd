@@ -14,10 +14,10 @@ use dvd_transcode::{
 #[derive(Debug, Clone, Args)]
 pub struct PackArgs {
     /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
-    #[arg(required_unless_present_any = ["list_presets", "list_encoders"])]
+    #[arg(required_unless_present_any = ["list_presets", "list_encoders", "list_encoder_options"])]
     pub source: Option<PathBuf>,
     /// Output `.mkv`.
-    #[arg(short, long, required_unless_present_any = ["list_presets", "list_encoders"])]
+    #[arg(short, long, required_unless_present_any = ["list_presets", "list_encoders", "list_encoder_options"])]
     pub output: Option<PathBuf>,
     /// Work directory, reused by a rerun to resume [default: `<output>.work`
     /// beside the output, e.g. `film.work` for `film.mkv`]. A folder made
@@ -81,11 +81,37 @@ pub struct PackArgs {
     /// Leave out a PGC by manifest key, e.g. `vts1m/lu1/pgc3` (repeatable).
     #[arg(long = "skip-pgc", value_name = "KEY")]
     pub skip_pgcs: Vec<String>,
+    /// Advanced option of the video encoder, `ID=VALUE` (repeatable; IDs as
+    /// `--list-encoder-options` shows them). `ffmpeg:NAME=VALUE` passes an
+    /// extra ffmpeg option, when ffmpeg lists it for the encoder.
+    #[arg(long = "encoder-option", value_name = "ID=VALUE", value_parser = parse_encoder_option)]
+    pub encoder_options: Vec<(String, String)>,
+    /// List the advanced options of an encoder (its name, or `all`) and exit.
+    #[arg(
+        long,
+        value_name = "CODEC",
+        num_args = 0..=1,
+        default_missing_value = "all",
+        conflicts_with_all = ["list_presets", "list_encoders"],
+    )]
+    pub list_encoder_options: Option<String>,
     /// New first-play target: `title:N`, `menu:vmgm:<menu>`,
     /// `menu:vts<N>:<menu>` or `vmgm-pgc:N` (`<menu>`: root, title, chapter,
     /// audio, subpicture, angle or an id 2..7).
     #[arg(long)]
     pub first_play: Option<String>,
+}
+
+/// `ID=VALUE` of `--encoder-option`. The value is checked later, against
+/// the encoder, before the pack starts.
+pub fn parse_encoder_option(text: &str) -> Result<(String, String), String> {
+    let (id, value) = text
+        .split_once('=')
+        .ok_or_else(|| format!("{text:?} is not ID=VALUE"))?;
+    if id.is_empty() {
+        return Err(format!("{text:?} has no option ID"));
+    }
+    Ok((id.to_owned(), value.to_owned()))
 }
 
 impl PackArgs {
@@ -124,6 +150,11 @@ impl PackArgs {
         }
         if let Some(u) = self.upscale {
             video.upscale = u;
+        }
+        for (id, value) in &self.encoder_options {
+            if video.advanced.insert(id.clone(), value.clone()).is_some() {
+                anyhow::bail!("--encoder-option {id} is given twice");
+            }
         }
         let audio = AudioSettings {
             compressed: self.audio,

@@ -50,6 +50,9 @@ pub struct FfmpegTools {
     pub source: ToolSource,
     /// Encoder probe results, filled by [`FfmpegTools::probe_encoders`].
     pub probes: BTreeMap<VideoCodec, EncoderProbe>,
+    /// Option names each encoder lists in `ffmpeg -h encoder=`, read by
+    /// [`FfmpegTools::read_encoder_options`].
+    pub help_options: BTreeMap<VideoCodec, BTreeSet<String>>,
 }
 
 impl FfmpegTools {
@@ -105,6 +108,7 @@ impl FfmpegTools {
             encoders,
             source,
             probes: BTreeMap::new(),
+            help_options: BTreeMap::new(),
         })
     }
 
@@ -115,6 +119,27 @@ impl FfmpegTools {
         let results = probe_codecs(self, codecs, cancel)?;
         self.probes.extend(results);
         Ok(())
+    }
+
+    /// Reads the option names `ffmpeg -h encoder=` lists for `codec` and
+    /// keeps them. Runs a child process: call it from a worker thread.
+    pub fn read_encoder_options(&mut self, codec: VideoCodec) -> Result<()> {
+        let text = run_text(
+            &self.ffmpeg,
+            &[
+                "-hide_banner",
+                "-h",
+                &format!("encoder={}", codec.encoder()),
+            ],
+        )?;
+        self.help_options
+            .insert(codec, parse_encoder_help_names(&text));
+        Ok(())
+    }
+
+    /// The option names read by [`Self::read_encoder_options`], if it ran.
+    pub fn encoder_option_names(&self, codec: VideoCodec) -> Option<&BTreeSet<String>> {
+        self.help_options.get(&codec)
     }
 
     /// The probe result of `codec`, when it has been probed.
@@ -246,6 +271,15 @@ pub fn parse_format_list(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Option names from `ffmpeg -h encoder=NAME`: the lines that start with
+/// `  -name` (two spaces, a dash). Choice values and descriptions are skipped.
+pub fn parse_encoder_help_names(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("  -"))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .map(str::to_owned)
+        .collect()
+}
 #[cfg(test)]
 mod tests {
     use super::*;

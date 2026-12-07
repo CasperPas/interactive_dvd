@@ -145,6 +145,7 @@ fn tools(encoders: &[&str]) -> FfmpegTools {
             .collect::<BTreeSet<_>>(),
         source: dvd_transcode::ToolSource::System,
         probes: Default::default(),
+        help_options: Default::default(),
     }
 }
 

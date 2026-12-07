@@ -22,6 +22,7 @@ fn video() -> VideoSettings {
         ten_bit: false,
         deinterlace: Deinterlace::Bwdif,
         upscale: false,
+        advanced: Default::default(),
     }
 }
 

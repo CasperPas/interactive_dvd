@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Advanced encoder options"
-status: pending
+status: done
 priority: P1
 effort: "1.5d"
 dependencies: [4]
@@ -72,11 +72,24 @@ v Advanced (2 changed)                        Reset to defaults
 5. Probe with options; the check before Start.
 
 ## Success Criteria
-- [ ] No advanced option: arguments and fingerprint as before (test)
-- [ ] For NVENC and SVT-AV1 each option is accepted by the bundled ffmpeg; film grain and bitrate visibly change the result
-- [ ] Changing an option re-encodes; restoring it reuses nothing stale
-- [ ] Refused: `force_key_frames`, `f`, `i`, `pass`, unknown names, out-of-range values, with clear messages
-- [ ] A window pack and the CLI pack with the same options use the same arguments
+- [x] No advanced option: arguments and fingerprint as before (test). Evidence: `cargo test --workspace` 303 passed,
+  0 failed; `encoder_argument_pins.rs` and `default_encode_fingerprint_is_pinned` pass unchanged.
+- [x] For NVENC and SVT-AV1 each option is accepted by the bundled ffmpeg; film grain and bitrate visibly change the
+  result. Evidence: `IDVD_FFMPEG=<LGPL 9.1 bin> cargo test -p dvd-transcode --test encoder_option_names_real_ffmpeg`
+  (51 names checked). The GPL build also passes (58 names). Encodes of a 1 s testsrc2 clip with `libsvtav1`: no
+  grain 137982 bytes, `film-grain=20` 141779 bytes; `-b:v 800k` 164842 bytes, `-b:v 2000k` 318900 bytes. `hevc_nvenc`
+  with the phase options runs (140404 bytes). AV1 NVENC not run (no capable device on this PC).
+- [x] Changing an option re-encodes; restoring it reuses nothing stale. Evidence: title 1 packed with SVT-AV1
+  options, then with no options in the same work folder: "segments encoded 11, reused 0"; options again:
+  "segments encoded 11, reused 0".
+- [x] Refused: `force_key_frames`, `f`, `i`, `pass`, unknown names, out-of-range values, with clear messages.
+  Evidence: `pack --encoder-option` gives "force_key_frames is refused: it changes where the keyframes go", "f is
+  refused: it sets the output format", "i is refused: it names an input", "pass is refused: it reads or writes pass
+  logs", "nosuchoption is not an option of svt-av1: ffmpeg -h encoder=libsvtav1 does not list it", "Film grain: 99
+  is outside 0 to 50". Each exits 1 before the work folder is created.
+- [x] A window pack and the CLI pack with the same options use the same arguments. Evidence: CLI pack with
+  `--quality 32 --speed 6 --deinterlace bwdif --ten-bit false` and four options wrote 11 segments; the window
+  (same settings, Start) then reported "segments_encoded: 0, segments_resumed: 11" for the same work folder.
 
 ## Risk Assessment
 - Options that hide keyframes (open GOP, intra refresh). Covered by the refusal list, the probe's keyframe check and

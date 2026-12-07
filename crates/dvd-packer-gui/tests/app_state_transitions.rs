@@ -26,6 +26,7 @@ fn software_tools() -> Box<ToolsInfo> {
             .into(),
         source: ToolSource::System,
         probes: Default::default(),
+        help_options: Default::default(),
     };
     let presets = Preset::ALL
         .into_iter()
@@ -51,7 +52,10 @@ fn tools_report_fills_a_usable_preset_and_replaces_a_missing_encoder() {
     let mut s = AppState::new(remembered);
     assert!(matches!(s.tools, ToolsStatus::Probing));
     s.apply(
-        WorkerMessage::ToolsProbed(Ok(software_tools())),
+        WorkerMessage::ToolsProbed {
+            request: 1,
+            result: Ok(software_tools()),
+        },
         Instant::now(),
     );
     // The hardware preset is not usable here, so the archival one is used.
@@ -68,7 +72,10 @@ fn tools_report_fills_a_usable_preset_and_replaces_a_missing_encoder() {
     assert!(s.select_preset("balanced-upscale"));
     assert!(!s.select_preset("fast-hevc-hardware"));
     s.apply(
-        WorkerMessage::ToolsProbed(Err("no ffmpeg".into())),
+        WorkerMessage::ToolsProbed {
+            request: 1,
+            result: Err("no ffmpeg".into()),
+        },
         Instant::now(),
     );
     assert!(matches!(&s.tools, ToolsStatus::Failed(e) if e == "no ffmpeg"));
@@ -78,7 +85,10 @@ fn tools_report_fills_a_usable_preset_and_replaces_a_missing_encoder() {
 fn start_needs_a_disc_tools_and_output_and_outcomes_are_kept() {
     let mut s = AppState::new(GuiSettings::default());
     s.apply(
-        WorkerMessage::ToolsProbed(Ok(software_tools())),
+        WorkerMessage::ToolsProbed {
+            request: 1,
+            result: Ok(software_tools()),
+        },
         Instant::now(),
     );
     assert!(s.job_to_start().unwrap_err().contains("Open a DVD"));

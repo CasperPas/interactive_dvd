@@ -3,6 +3,7 @@
 //! pipeline (never taken from disc data).
 
 use crate::encode_settings::{AudioCodec, VideoSettings};
+use crate::encoder_options::{PARAM_OPTIONS, advanced_args};
 
 /// Arguments every ffmpeg run starts with: quiet, machine-readable
 /// progress on stdout, no stdin, overwrite.
@@ -40,6 +41,8 @@ pub struct SegmentEncode<'a> {
     /// at the first frame at or after each.
     pub keyframes: &'a [f64],
     pub video: &'a VideoSettings,
+    /// Frame rate of the source, for keyframe distances in seconds.
+    pub frames_per_second: f64,
     pub audio: &'a [AudioOutput],
 }
 
@@ -71,7 +74,7 @@ pub fn segment_encode_args(e: &SegmentEncode<'_>) -> Vec<String> {
         "-map_chapters",
         "-1",
     ]));
-    a.extend(video_codec_args(e.video));
+    a.extend(video_codec_args_at(e.video, e.frames_per_second));
     let filter = video_filter(e.video, e.filter);
     a.extend(strings(&["-vf", &filter, "-fps_mode", "passthrough"]));
     if let Some(times) = keyframe_argument(e.keyframes) {
@@ -94,16 +97,56 @@ pub fn segment_encode_args(e: &SegmentEncode<'_>) -> Vec<String> {
     a
 }
 
-/// Encoder, quality, speed, keyframe type and pixel format: the encoder
-/// table's arguments, then the pixel format option.
+/// Frame rate assumed when none is known: PAL, and the probe's test picture.
+pub const DEFAULT_FRAME_RATE: f64 = 25.0;
+
+/// [`video_codec_args_at`] for [`DEFAULT_FRAME_RATE`].
 pub fn video_codec_args(v: &VideoSettings) -> Vec<String> {
+    video_codec_args_at(v, DEFAULT_FRAME_RATE)
+}
+
+/// Encoder, quality, speed, advanced options, keyframe type and pixel
+/// format: the encoder table's arguments, then the advanced options, then the
+/// pixel format option. `frames_per_second` converts the keyframe distance
+/// in seconds to frames.
+pub fn video_codec_args_at(v: &VideoSettings, frames_per_second: f64) -> Vec<String> {
     let spec = v.codec.spec();
     let mut a = strings(&["-c:v", spec.ffmpeg]);
     a.extend((spec.arguments)(v));
+    a.extend(advanced_args(v, frames_per_second));
+    a = merge_param_flags(a);
     if let Some(pix_fmt) = spec.pixel_format(v.ten_bit) {
         a.extend(strings(&["-pix_fmt", pix_fmt]));
     }
     a
+}
+
+/// Joins repeated dictionary options (`-x265-params a=1 ... -x265-params
+/// b=2`) into one argument at the first one's place: ffmpeg keeps only the
+/// last of a repeated dictionary option.
+pub fn merge_param_flags(args: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(args.len());
+    let mut first_at: Vec<(String, usize)> = Vec::new();
+    let mut iter = args.into_iter();
+    while let Some(flag) = iter.next() {
+        let value = iter.next();
+        let name = flag.strip_prefix('-').unwrap_or("").to_owned();
+        match (PARAM_OPTIONS.contains(&name.as_str()), value) {
+            (true, Some(value)) => match first_at.iter().find(|(n, _)| *n == name) {
+                Some((_, at)) => {
+                    out[*at + 1].push(':');
+                    out[*at + 1].push_str(&value);
+                }
+                None => {
+                    first_at.push((name, out.len()));
+                    out.extend([flag, value]);
+                }
+            },
+            (_, Some(value)) => out.extend([flag, value]),
+            (_, None) => out.push(flag),
+        }
+    }
+    out
 }
 
 /// The video filter chain: the given steps, then the device upload of an
@@ -193,6 +236,7 @@ mod tests {
             ten_bit: true,
             deinterlace: crate::encode_settings::Deinterlace::Off,
             upscale: false,
+            advanced: Default::default(),
         };
         let args = video_codec_args(&video);
         assert!(args.windows(2).any(|w| w == ["-c:v", "hevc_videotoolbox"]));

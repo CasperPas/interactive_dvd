@@ -62,7 +62,7 @@ impl AutomationLog {
                 let outcome = result.as_ref().map(|d| d.badge.line());
                 self.line(&format!("disc {}: {outcome:?}", path.display()));
             }
-            WorkerMessage::ToolsProbed(result) => {
+            WorkerMessage::ToolsProbed { result, .. } => {
                 let outcome = result.as_ref().map(|t| {
                     let names: Vec<&str> = t.codecs.iter().map(|c| c.name()).collect();
                     format!("{} [{}]", t.tools.version, names.join(", "))
@@ -70,6 +70,10 @@ impl AutomationLog {
                 self.line(&format!("ffmpeg: {outcome:?}"));
             }
             WorkerMessage::Pack(event) => self.event(event),
+            WorkerMessage::SettingsTested { outcome, .. } => match outcome {
+                Ok(()) => self.line("test settings: works with this encoder"),
+                Err(why) => self.line(&format!("test settings: {why}")),
+            },
             WorkerMessage::PackFinished(result) => {
                 if let Some(at) = self.cancel_requested.take() {
                     self.line(&format!(

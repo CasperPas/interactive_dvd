@@ -159,6 +159,12 @@ pub struct VideoSettings {
     pub deinterlace: Deinterlace,
     /// Scale to 1080 lines with square pixels.
     pub upscale: bool,
+    /// Advanced options of this encoder, by option id (see
+    /// [`encoder_option_table`](crate::encoder_option_table)); extra ffmpeg
+    /// options are keyed `ffmpeg:<name>`. Empty means the encoder's defaults,
+    /// so settings without it serialize and fingerprint as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub advanced: BTreeMap<String, String>,
 }
 
 /// What an audio stream becomes.

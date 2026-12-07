@@ -2,6 +2,7 @@
 //! status row and tab strip below them, the selected tab in the middle,
 //! and the progress footer at the bottom.
 
+mod advanced_video;
 mod audio_subtitle_tab;
 mod ffmpeg_status;
 mod progress_footer;
@@ -55,7 +56,7 @@ pub fn draw(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>
                     let running = state.is_running();
                     ui.add_enabled_ui(!running, |ui| match state.tab {
                         Tab::Summary => summary_tab::show(ui, state),
-                        Tab::Video => video_tab::show(ui, state),
+                        Tab::Video => video_tab::show(ui, state, actions),
                         Tab::AudioSubtitles => audio_subtitle_tab::show(ui, state),
                         Tab::Structure => structure_tab::show(ui, state, actions),
                     });

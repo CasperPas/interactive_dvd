@@ -6,8 +6,11 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
+use dvd_transcode::encoder_options::validate_advanced;
+use dvd_transcode::encoder_probe::probe_settings;
 use dvd_transcode::{
-    CancelToken, EventSender, PackEvent, PackJob, PackOptions, PackSummary, TranscodeError,
+    CancelToken, EventSender, FfmpegTools, PackEvent, PackJob, PackOptions, PackSummary,
+    TranscodeError, Verdict, VideoSettings,
 };
 
 use crate::loaded_data::{LoadedDisc, ToolsInfo};
@@ -19,9 +22,18 @@ pub enum WorkerMessage {
         path: PathBuf,
         result: Result<Box<LoadedDisc>, String>,
     },
-    ToolsProbed(Result<Box<ToolsInfo>, String>),
+    /// The ffmpeg check started by request number `request` (see `AppState::tools_request`).
+    ToolsProbed {
+        request: u64,
+        result: Result<Box<ToolsInfo>, String>,
+    },
     Pack(PackEvent),
     PackFinished(Result<PackSummary, TranscodeError>),
+    /// Result of "Test settings" for the settings that were tested.
+    SettingsTested {
+        settings: VideoSettings,
+        outcome: Result<(), String>,
+    },
 }
 
 /// The running pack: its cancel token and thread.
@@ -60,6 +72,15 @@ impl Worker {
         });
     }
 
+    /// "Test settings": the options are checked against the encoder and a
+    /// test encode of these settings runs, as Start does before a pack.
+    pub fn test_settings(&self, tools: FfmpegTools, settings: VideoSettings) {
+        self.spawn(move || {
+            let outcome = run_settings_test(tools, &settings);
+            WorkerMessage::SettingsTested { settings, outcome }
+        });
+    }
+
     pub fn load_disc(&self, path: PathBuf) {
         self.spawn(move || WorkerMessage::DiscLoaded {
             result: LoadedDisc::load(&path).map(Box::new),
@@ -67,9 +88,10 @@ impl Worker {
         });
     }
 
-    pub fn probe_tools(&self, ffmpeg: Option<PathBuf>) {
+    pub fn probe_tools(&self, ffmpeg: Option<PathBuf>, request: u64) {
         self.spawn(move || {
-            WorkerMessage::ToolsProbed(ToolsInfo::probe(ffmpeg.as_deref()).map(Box::new))
+            let result = ToolsInfo::probe(ffmpeg.as_deref()).map(Box::new);
+            WorkerMessage::ToolsProbed { request, result }
         });
     }
 
@@ -122,5 +144,22 @@ impl Worker {
             p.cancel.cancel();
             let _ = p.thread.join();
         }
+    }
+}
+
+/// Checks the options of `settings` against the encoder's own option list,
+/// then runs a test encode of them. The message is the reason it failed.
+fn run_settings_test(mut tools: FfmpegTools, settings: &VideoSettings) -> Result<(), String> {
+    let codec = settings.codec;
+    tools
+        .read_encoder_options(codec)
+        .map_err(|e| e.to_string())?;
+    validate_advanced(settings, tools.encoder_option_names(codec))?;
+    match probe_settings(&tools, settings, &CancelToken::new()).map_err(|e| e.to_string())? {
+        Verdict::Usable => Ok(()),
+        Verdict::Refused(why) => Err(format!(
+            "ffmpeg {} cannot encode with these settings: {why}",
+            tools.version
+        )),
     }
 }

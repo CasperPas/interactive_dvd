@@ -4,6 +4,8 @@
 use std::str::FromStr;
 
 use crate::encode_settings::{AudioCodec, AudioSettings, Deinterlace, VideoCodec, VideoSettings};
+use crate::encoder_options::validate_advanced;
+use crate::encoder_verdict::Verdict;
 use crate::error::{Result, TranscodeError};
 use crate::ffmpeg_locator::FfmpegTools;
 
@@ -68,6 +70,7 @@ impl Preset {
             ten_bit,
             deinterlace,
             upscale,
+            advanced: Default::default(),
         };
         let v = match self {
             Self::ArchivalAv1 => video(VideoCodec::SvtAv1, 24, true, Deinterlace::Off, false),
@@ -105,29 +108,18 @@ impl FromStr for Preset {
 
 /// Fails with a clear message when a chosen encoder is missing or unusable,
 /// naming the software fallback for hardware encoders.
+/// Checks the settings against the encoder's default probe (the cached
+/// verdict) and the advanced options against the encoder's option list
+/// (read with [`FfmpegTools::read_encoder_options`] when it is needed).
 pub fn check_settings(
     tools: &FfmpegTools,
     video: &VideoSettings,
     audio: &AudioSettings,
 ) -> Result<()> {
+    check_advanced(tools, video)?;
     let codec = video.codec;
     if !tools.encoder_usable(codec) {
-        let why = tools
-            .encoder_problem(codec)
-            .map_or_else(String::new, |why| format!(" ({why})"));
-        let hint = if codec.is_hardware() {
-            format!(
-                "; use the software encoder {} instead",
-                codec.software_fallback().name()
-            )
-        } else {
-            String::new()
-        };
-        return Err(TranscodeError::Tools(format!(
-            "ffmpeg {} cannot use the video encoder {}{why}{hint}",
-            tools.version,
-            codec.encoder()
-        )));
+        return Err(encoder_refused(tools, codec, None));
     }
     if video.ten_bit && !tools.ten_bit_usable(codec) {
         return Err(TranscodeError::Settings(format!(
@@ -135,6 +127,58 @@ pub fn check_settings(
             codec.name()
         )));
     }
+    check_audio(tools, audio)
+}
+
+/// [`check_settings`] for settings with advanced options: `probe` is the
+/// test encode of these exact settings (see
+/// [`probe_settings`](crate::encoder_probe::probe_settings)), which decides
+/// whether the encoder works.
+pub fn check_settings_probed(
+    tools: &FfmpegTools,
+    video: &VideoSettings,
+    audio: &AudioSettings,
+    probe: &Verdict,
+) -> Result<()> {
+    check_advanced(tools, video)?;
+    if let Verdict::Refused(why) = probe {
+        return Err(encoder_refused(tools, video.codec, Some(why)));
+    }
+    check_audio(tools, audio)
+}
+
+/// The advanced options are valid for the encoder (names from its option list).
+fn check_advanced(tools: &FfmpegTools, video: &VideoSettings) -> Result<()> {
+    validate_advanced(video, tools.encoder_option_names(video.codec))
+        .map_err(TranscodeError::Settings)
+}
+
+/// The error for an encoder that cannot be used, with the reason and, for a
+/// hardware encoder, the software encoder to use instead. `why` is the
+/// probe's reason for settings with options (else the cached one is used).
+fn encoder_refused(tools: &FfmpegTools, codec: VideoCodec, why: Option<&str>) -> TranscodeError {
+    let why = match why {
+        Some(why) => Some(why),
+        None => tools.encoder_problem(codec),
+    };
+    let why = why.map_or_else(String::new, |why| format!(" ({why})"));
+    let hint = if codec.is_hardware() {
+        format!(
+            "; use the software encoder {} instead",
+            codec.software_fallback().name()
+        )
+    } else {
+        String::new()
+    };
+    TranscodeError::Tools(format!(
+        "ffmpeg {} cannot use the video encoder {}{why}{hint}",
+        tools.version,
+        codec.encoder()
+    ))
+}
+
+/// Audio options that the detected ffmpeg can make.
+fn check_audio(tools: &FfmpegTools, audio: &AudioSettings) -> Result<()> {
     if matches!(audio.compressed, AudioCodec::Flac) {
         return Err(TranscodeError::Settings(
             "AC3/DTS/MPEG audio can be copied or re-encoded to opus or aac, not flac".into(),

@@ -53,7 +53,7 @@ created: 2026-12-07
 | 2 | [LGPL FFmpeg build](./phase-02-lgpl-ffmpeg-build.md) | Pending | 2d | - |
 | 3 | [Packages and licences](./phase-03-packages-and-licences.md) | Pending | 1.5d | 1, 2 |
 | 4 | [Encoder detection](./phase-04-encoder-detection.md) | Done | 1.5d | 1 |
-| 5 | [Advanced encoder options](./phase-05-advanced-encoder-options.md) | Pending | 1.5d | 4 |
+| 5 | [Advanced encoder options](./phase-05-advanced-encoder-options.md) | Done | 1.5d | 4 |
 | 6 | [Acceptance and docs](./phase-06-acceptance-and-docs.md) | Pending | 1d | 3, 5 |
 
 Order: 1 first (removes the flashing at once). Then 2-3 and 4-5 can go side by side.

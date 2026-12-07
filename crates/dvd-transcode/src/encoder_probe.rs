@@ -1,12 +1,17 @@
-//! Encoder probe: a one-second test encode with each listed encoder, run
-//! with the same arguments a pack uses (`video_codec_args`, the device and
-//! upload filter, a forced keyframe mid-way), then checked with ffprobe.
+//! Encoder probe: a one-second test encode with an encoder, run with the
+//! same arguments a pack uses (`video_codec_args`, the device and upload
+//! filter, a forced keyframe mid-way), then checked with ffprobe.
 //!
 //! An encoder is usable at a bit depth when the encode finishes in time, has
 //! its frames, and keeps the forced keyframe. Every child is started through
 //! the cancel-aware runner with a time limit, so a stuck driver is killed.
+//!
+//! [`probe_codecs`] tests each encoder with default settings (the result is
+//! the encoder's verdict). [`probe_settings`] tests one set of settings,
+//! including its advanced options; its result is for those settings only.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::encode_settings::{Deinterlace, VideoCodec, VideoSettings};
 use crate::encoder_verdict::{EncoderProbe, Verdict, judge_frames, parse_frames, verdict_text};
@@ -28,9 +33,12 @@ pub const PROBE_FRAMES: usize = 25;
 pub const MIN_FRAMES: usize = 20;
 /// The keyframe is requested this far into the test picture.
 pub const FORCED_AT: f64 = 0.5;
+/// Probe runs started by this process, for unique output names.
+static PROBE_RUNS: AtomicUsize = AtomicUsize::new(0);
 
-/// Probes `codecs` (at most [`PROBE_THREADS`] at a time) and returns the
-/// results in input order. Encoders ffmpeg does not list are not run.
+/// Probes `codecs` with default settings (at most [`PROBE_THREADS`] at a
+/// time) and returns the results in input order. Encoders ffmpeg does not
+/// list are not run.
 pub fn probe_codecs(
     tools: &FfmpegTools,
     codecs: &[VideoCodec],
@@ -40,6 +48,22 @@ pub fn probe_codecs(
         let codec = codecs[i];
         Ok((codec, probe_codec(tools, codec, token)?))
     })
+}
+
+/// Test encode of `settings` at its own bit depth (its advanced options
+/// included). Only cancellation is an error; every other failure is the verdict.
+pub fn probe_settings(
+    tools: &FfmpegTools,
+    settings: &VideoSettings,
+    cancel: &CancelToken,
+) -> Result<Verdict> {
+    if !tools.encoders.contains(settings.codec.encoder()) {
+        return Ok(Verdict::Refused("not in this ffmpeg build".into()));
+    }
+    if settings.ten_bit && !settings.codec.spec().supports(true) {
+        return Ok(Verdict::Refused("this encoder has no 10-bit output".into()));
+    }
+    probe_one(tools, settings, cancel)
 }
 
 fn probe_codec(
@@ -54,42 +78,47 @@ fn probe_codec(
             ten_bit: why,
         });
     }
-    let eight_bit = probe_one(tools, codec, false, cancel)?;
+    let eight_bit = probe_one(tools, &default_settings(codec, false), cancel)?;
     let ten_bit = if codec.spec().supports(true) {
-        probe_one(tools, codec, true, cancel)?
+        probe_one(tools, &default_settings(codec, true), cancel)?
     } else {
         Verdict::Refused("this encoder has no 10-bit output".into())
     };
     Ok(EncoderProbe { eight_bit, ten_bit })
 }
 
-/// One test encode at one bit depth. Only cancellation is an error; every
-/// other failure is the verdict.
-fn probe_one(
-    tools: &FfmpegTools,
-    codec: VideoCodec,
-    ten_bit: bool,
-    cancel: &CancelToken,
-) -> Result<Verdict> {
-    let settings = VideoSettings {
+/// The default settings of `codec` at one bit depth.
+fn default_settings(codec: VideoCodec, ten_bit: bool) -> VideoSettings {
+    VideoSettings {
         codec,
         quality: codec.spec().quality.map_or(0, |q| q.default),
         preset: codec.default_preset().to_owned(),
         ten_bit,
         deinterlace: Deinterlace::Off,
         upscale: false,
-    };
+        advanced: Default::default(),
+    }
+}
+
+/// One test encode with `settings`.
+fn probe_one(
+    tools: &FfmpegTools,
+    settings: &VideoSettings,
+    cancel: &CancelToken,
+) -> Result<Verdict> {
+    let codec = settings.codec;
     let dir = std::env::temp_dir();
-    let depth = if ten_bit { 10 } else { 8 };
+    let run = PROBE_RUNS.fetch_add(1, Ordering::Relaxed);
+    let depth = if settings.ten_bit { 10 } else { 8 };
     let out = dir.join(format!(
-        "idvd-probe-{}-{}-{depth}.mkv",
+        "idvd-probe-{}-{run}-{}-{depth}.mkv",
         std::process::id(),
         codec.name()
     ));
     let _cleanup = RemoveOnDrop(out.clone());
     match run_capture_limited(
         &tools.ffmpeg,
-        &encode_args(&settings, &out),
+        &encode_args(settings, &out),
         &dir,
         cancel,
         Some(PROBE_TIMEOUT),

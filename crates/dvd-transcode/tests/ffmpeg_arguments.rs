@@ -16,6 +16,7 @@ fn video(codec: VideoCodec, ten_bit: bool) -> VideoSettings {
         ten_bit,
         deinterlace: Deinterlace::Bwdif,
         upscale: false,
+        advanced: Default::default(),
     }
 }
 
@@ -39,6 +40,7 @@ fn segment_encode_keeps_source_clock_and_forces_cell_keyframes() {
         video_file: "enc/s.video.mkv.part",
         filter: "setdar=16/9",
         keyframes: &[0.3, 5.005],
+        frames_per_second: 25.0,
         video: &v,
         audio: &audio,
     });

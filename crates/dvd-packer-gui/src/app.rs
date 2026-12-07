@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
+use crate::advanced_choices::TestState;
 use crate::app_state::{AppState, JobStatus, ToolsStatus, UiAction};
 use crate::automation::Automation;
 use crate::panels;
@@ -32,9 +33,10 @@ impl PackerApp {
             .map(settings_store::load)
             .unwrap_or_default();
         let worker = Worker::new(ctx.clone());
-        worker.probe_tools(settings.ffmpeg.clone());
+        let state = AppState::new(settings);
+        worker.probe_tools(state.settings.ffmpeg.clone(), state.tools_request);
         Self {
-            state: AppState::new(settings),
+            state,
             worker,
             settings_path,
             automation,
@@ -54,7 +56,8 @@ impl PackerApp {
             UiAction::UseFfmpeg(path) => {
                 self.state.settings.ffmpeg = path.clone();
                 self.state.tools = ToolsStatus::Probing;
-                self.worker.probe_tools(path);
+                self.state.tools_request += 1;
+                self.worker.probe_tools(path, self.state.tools_request);
             }
             UiAction::Start => match self.state.job_to_start() {
                 Ok(record) => self.start(record),
@@ -81,6 +84,13 @@ impl PackerApp {
                 self.save_settings();
             }
             UiAction::StructureChanged => self.state.recheck_structure(),
+            UiAction::TestSettings => {
+                let tools = self.state.tools().map(|info| info.tools.clone());
+                if let (Some(tools), Some(video)) = (tools, self.state.settings.video.clone()) {
+                    self.state.settings_test = TestState::Testing;
+                    self.worker.test_settings(tools, video);
+                }
+            }
         }
     }
 

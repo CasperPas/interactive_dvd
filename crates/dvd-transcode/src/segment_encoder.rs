@@ -66,6 +66,8 @@ pub struct EncodedAudio {
 pub struct SegmentPlan<'a> {
     pub record: &'a SegmentRecord,
     pub filter: &'a str,
+    /// Frames a second of the source (keyframe distance in seconds).
+    pub frames_per_second: f64,
     pub settings: &'a str,
     pub video: &'a VideoSettings,
     pub audio: &'a AudioSettings,
@@ -138,6 +140,7 @@ pub fn encode_segment(
     let args = segment_encode_args(&SegmentEncode {
         input: &input,
         video_file: &part(&video_file),
+        frames_per_second: plan.frames_per_second,
         filter: plan.filter,
         keyframes: &keyframes,
         video: plan.video,

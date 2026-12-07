@@ -9,16 +9,24 @@
 //! preset <name>              click a preset (archival-av1, fast-hevc-hardware, ...)
 //! quality <n>                set the video quality
 //! output <file.mkv>          choose the output file
+//! ffmpeg <folder|file>      use this ffmpeg (as the ffmpeg chooser does)
 //! skip-title <n>             tick a title's skip box
 //! exclude-track <tag>        untick a track's include box
 //! track-audio <tag>=<codec>  pick a per-track audio codec
 //! tab <summary|video|audio|structure>
 //! expand                     open every Structure section
 //! screenshot <file.png>      capture the window
+//! window-size <w> <h>        resize the window (points)
 //! start | cancel | resume    the footer buttons
 //! wait-encoding <fraction>   wait until encoding has reached the fraction
 //! wait-idle                  wait until the pack has ended
 //! dump-settings              write the settings as JSON to the log
+//! encoder <name>             choose the video encoder (as the Encoder list does)
+//! advanced <ID>=<value>      set an advanced option; ffmpeg:NAME=VALUE is an extra option
+//! advanced-off <ID>          unset an advanced option
+//! advanced open|close        open or close the Advanced section
+//! test-settings              Test settings button
+//! wait-test                  wait for the test result and log it
 //! sleep <seconds>
 //! quit                       close the window (saves settings)
 //! ```
@@ -36,12 +44,15 @@ pub enum Step {
     Preset(String),
     Quality(u8),
     Output(PathBuf),
+    Ffmpeg(PathBuf),
     SkipTitle(u8),
     ExcludeTrack(String),
     TrackAudio(String),
     Tab(Tab),
     Expand,
     Screenshot(PathBuf),
+    /// Development: resize the window (points), so a long tab fits a capture.
+    WindowSize(f32, f32),
     Start,
     Cancel,
     Resume,
@@ -49,6 +60,12 @@ pub enum Step {
     WaitIdle,
     DumpSettings,
     Sleep(f64),
+    Encoder(String),
+    Advanced(String, String),
+    AdvancedOff(String),
+    AdvancedSection(bool),
+    TestSettings,
+    WaitTest,
     Quit,
 }
 
@@ -85,6 +102,7 @@ fn parse_line(line: &str) -> Result<Step, String> {
         "preset" => Step::Preset(need("a preset name")?),
         "quality" => Step::Quality(number("a value")? as u8),
         "output" => Step::Output(need("a file")?.into()),
+        "ffmpeg" => Step::Ffmpeg(need("a folder or ffmpeg file")?.into()),
         "skip-title" => Step::SkipTitle(number("a title number")? as u8),
         "exclude-track" => Step::ExcludeTrack(need("a track tag")?),
         "track-audio" => Step::TrackAudio(need("TAG=CODEC")?),
@@ -97,6 +115,15 @@ fn parse_line(line: &str) -> Result<Step, String> {
         }),
         "expand" => Step::Expand,
         "screenshot" => Step::Screenshot(need("a file")?.into()),
+        "window-size" => {
+            let (w, h) = arg
+                .split_once(' ')
+                .ok_or("window-size needs a width and a height")?;
+            Step::WindowSize(
+                w.parse().map_err(|_| format!("bad width {w:?}"))?,
+                h.parse().map_err(|_| format!("bad height {h:?}"))?,
+            )
+        }
         "start" => Step::Start,
         "cancel" => Step::Cancel,
         "resume" => Step::Resume,
@@ -104,6 +131,20 @@ fn parse_line(line: &str) -> Result<Step, String> {
         "wait-idle" => Step::WaitIdle,
         "dump-settings" => Step::DumpSettings,
         "sleep" => Step::Sleep(number("seconds")?),
+        "encoder" => Step::Encoder(need("an encoder name")?),
+        "advanced" => match arg {
+            "open" => Step::AdvancedSection(true),
+            "close" => Step::AdvancedSection(false),
+            _ => {
+                let (id, value) = arg.split_once('=').ok_or_else(|| {
+                    format!("advanced needs ID=VALUE, open or close, not {arg:?}")
+                })?;
+                Step::Advanced(id.to_owned(), value.to_owned())
+            }
+        },
+        "advanced-off" => Step::AdvancedOff(need("an option ID")?),
+        "test-settings" => Step::TestSettings,
+        "wait-test" => Step::WaitTest,
         "quit" => Step::Quit,
         _ => return Err(format!("unknown command {cmd:?}")),
     })

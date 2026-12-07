@@ -28,3 +28,13 @@ Open issues that do not block the phase they were found in.
 - **Probe output files** go to the system temp folder as `idvd-probe-<pid>-<codec>-<bits>.mkv` and are deleted when the probe ends; a killed process can leave one behind.
 - **Public API changes:** `TranscodeError::TimedOut` (new variant), `FfmpegTools` gained `probes`, `encoder_usable` and `ten_bit_usable` take a `VideoCodec`, `encoder_probe`, `probe_encoders`, `encoder_problem`, `Preset::candidate_codecs`, `ffmpeg_process::run_capture_limited`, `ffmpeg_command::keyframe_argument`, `video_filter`. Out-of-tree callers of `encoder_usable(&str)` must change.
 - **Resolved by this phase:** the phase 1 item "Encoder test encodes are not cancel-aware". The probe runs through the cancel-aware, time-limited runner.
+
+## Phase 5: advanced encoder options
+
+- **Not verified on hardware:** AMF, QSV, VAAPI, Media Foundation and VideoToolbox option names and bitrate targets (no such device here; names come from the phase table and the encoder help only). AV1 NVENC options are checked against ffmpeg's listing; a run needs an AV1-capable GPU.
+- **SVT-AV1 tune labels** (0 visual quality, 1 PSNR, 2 SSIM) follow ffmpeg's option help. The visual result of each tune is not compared.
+- **AMF adaptive quantisation** is not offered (the AMF option set is not implemented).
+- **Quality range in the window.** The Quality slider clamps to the encoder's table range (SVT-AV1 18 to 32). The CLI takes `--quality 35` for SVT-AV1 unchanged, so a value above 32 set in the CLI shows as 32 in the window. Decide whether the window range should follow the CLI.
+- **Window and CLI settings files.** The GUI test run saved its settings on quit (ffmpeg path and SVT-AV1 options in the user's settings file). Reset them in the window if the test values are unwanted.
+- **Development script steps** `ffmpeg <path>` and `window-size <w> <h>` are for screenshots and checks only.
+- **macOS not compiled.** `x86_64-unknown-linux-gnu` passes `cargo check` for the whole workspace. No macOS target is installed here.
