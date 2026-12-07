@@ -90,6 +90,7 @@ tar -xzf "$WORK/mpv.tar.gz" -C "$WORK/mpv" --strip-components=1
         # with Vulkan, which this build leaves out (libplacebo without Vulkan). The branch
         # is dead here (the view's layer is always the OpenGL layer), so it is removed. Fail
         # if the text is not as expected rather than building a different view.
+        # This patch is the modification named in packaging/LIBMPV-SOURCE-unix.txt.
         perl -0pi -e 's/        if let metalLayer = layer as\? MetalLayer \{\n            return !metalLayer\.isOpaque\n        \}\n\n        return true\n/        return true\n/' video/out/mac/view.swift
         if grep -q 'MetalLayer' video/out/mac/view.swift; then
             echo "mpv view.swift: MetalLayer patch did not apply" >&2
