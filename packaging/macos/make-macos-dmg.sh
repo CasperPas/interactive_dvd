@@ -5,21 +5,22 @@
 #   make-macos-dmg.sh slice LIBMPV_PREFIX OUT_DIR
 #       On one Mac (Apple Silicon or Intel): compile the three programs for this
 #       machine's architecture and collect libmpv with every non-system library it needs
-#       into OUT_DIR/{bin,lib}, install names rewritten to @rpath. Also writes OUT_DIR/ARCH
-#       and OUT_DIR/LIBRARIES.tsv (library file, owner, source file).
+#       into OUT_DIR/{bin,lib}, install names rewritten to @rpath. Copies the licence texts
+#       of those libraries into OUT_DIR/licences/<owner>/ and writes OUT_DIR/ARCH and
+#       OUT_DIR/LIBRARIES.tsv (library file, owner, version, source file).
 #
 #   make-macos-dmg.sh single SLICE OUT_DIR
 #       Lays out one slice as the apps and the command-line packer and writes
-#       OUT_DIR/InterDVD-<version>-macos-<arch>.dmg.
+#       OUT_DIR/InterDVD-<version>-macos-<arch>.dmg. Reads only SLICE and this repository.
 #
 #   make-macos-dmg.sh merge SLICE_ARM64 SLICE_X86_64 OUT_DIR
 #       Joins both slices with lipo and writes OUT_DIR/InterDVD-<version>-macos-universal.dmg.
 #
 # Every app has libmpv and its libraries in Contents/Frameworks, the licence texts of
-# those libraries in Licences/bundled-libraries (owners and licences: bundled-libraries.tsv),
-# an icon made from packaging/icons/interdvd.svg, and LSMinimumSystemVersion set to the
-# major version of the highest minos of its Mach-O files (see make_dmg). Each dylib is
-# signed, then each app, ad hoc.
+# those libraries in Contents/Resources/Licences/bundled-libraries (owners and licences:
+# bundled-libraries.tsv), an icon made from packaging/icons/interdvd.svg, and
+# LSMinimumSystemVersion set to the major version of the highest minos of its Mach-O
+# files (see make_dmg). Each dylib is signed, then each app, ad hoc.
 #
 # Status: the arm64 .dmg was built on Apple Silicon (macOS 27) and run from the mounted image;
 # the Intel slice and the universal merge are written but have not run on a Mac. Builds are
@@ -112,7 +113,12 @@ owner_of() { # prefix real_path
 
 # The Homebrew Cellar folder of a formula version that holds a library (".../Cellar/NAME/VERSION").
 cellar_version_dir() {
-    local rest=${1#*/Cellar/} formula
+    local rest formula
+    case "$1" in
+        */Cellar/*) ;;
+        *) die "$1 is not in a Homebrew Cellar" ;;
+    esac
+    rest=${1#*/Cellar/}
     formula=${rest%%/*}
     rest=${rest#*/}
     echo "${1%%/Cellar/*}/Cellar/$formula/${rest%%/*}"
@@ -123,7 +129,7 @@ cellar_version_dir() {
 # and each library is recorded in MANIFEST as: file name, owner, real source path.
 collect_libs() { # prefix dest manifest libmpv_real_path
     local prefix=$1 dest=$2 manifest=$3 libmpv=$4
-    local queue=("$libmpv") lib name ref target existing rps rp f
+    local queue=("$libmpv") lib name ref target existing rps rp f owner
     : >"$manifest"
     mkdir -p "$dest"
     while [ "${#queue[@]}" -gt 0 ]; do
@@ -137,7 +143,8 @@ collect_libs() { # prefix dest manifest libmpv_real_path
         fi
         cp "$lib" "$dest/$name"
         chmod u+w "$dest/$name"
-        printf '%s\t%s\t%s\n' "$name" "$(owner_of "$prefix" "$lib")" "$lib" >>"$manifest"
+        owner=$(owner_of "$prefix" "$lib")
+        printf '%s\t%s\t%s\n' "$name" "$owner" "$lib" >>"$manifest"
         while IFS= read -r ref; do
             [ -n "$ref" ] || continue
             target=$(resolve_ref "$lib" "$ref")
@@ -161,6 +168,42 @@ collect_libs() { # prefix dest manifest libmpv_real_path
     done
 }
 
+# Copies each owner's licence texts from the sources into SLICE/licences/<owner>/ and
+# rewrites SLICE/LIBRARIES.tsv as: file name, owner, version, source file. The version is
+# the one built or, for Homebrew libraries ("-" in bundled-libraries.tsv), the Cellar version
+# in use. Single and merge read these copies, so they never need Homebrew or the source paths.
+collect_licences() { # slice
+    local manifest="$1/LIBRARIES.tsv" tmp="$1/LIBRARIES.tsv.tmp" licences="$1/licences"
+    local name owner source row version spdx homepage files f src cellar
+    rm -rf "$licences" && mkdir -p "$licences"
+    : >"$tmp"
+    while IFS=$'\t' read -r name owner source; do
+        row=$(table_row "$owner")
+        IFS=$'\t' read -r _ version spdx homepage files <<<"$row"
+        case "$spdx" in
+            GPL* | AGPL*) die "$owner is licensed $spdx only, which cannot be bundled" ;;
+        esac
+        if [ "$version" = - ]; then
+            cellar=$(cellar_version_dir "$source")
+            version=$(basename "$cellar")
+        fi
+        if [ ! -d "$licences/$owner" ]; then
+            mkdir -p "$licences/$owner"
+            for f in $files; do
+                case "$f" in
+                    cellar:*) src=$(cellar_version_dir "$source")/${f#cellar:} ;;
+                    repo:*) src=$ROOT/packaging/licenses/${f#repo:} ;;
+                    *) die "bad licence entry $f for $owner" ;;
+                esac
+                [ -f "$src" ] || die "licence text missing: $src"
+                cp "$src" "$licences/$owner/"
+            done
+        fi
+        printf '%s\t%s\t%s\t%s\n' "$name" "$owner" "$version" "$source" >>"$tmp"
+    done <"$manifest"
+    mv "$tmp" "$manifest"
+}
+
 slice() {
     local prefix=${1:?LIBMPV_PREFIX} out=${2:?OUT_DIR} arch target b
     prefix=$(cd "$prefix" && pwd -P)
@@ -176,6 +219,7 @@ slice() {
         -p dvd-player -p dvd-packer-gui -p dvd-packer-cli)
     for b in "${BINS[@]}"; do cp "$ROOT/target/$target/release/$b" "$out/bin/"; done
     collect_libs "$prefix" "$out/lib" "$out/LIBRARIES.tsv" "$(real_path "$prefix/lib/libmpv.2.dylib")"
+    collect_licences "$out"
     echo "$arch" >"$out/ARCH"
     echo "slice $arch -> $out"
 }
@@ -269,10 +313,11 @@ make_icns() {
     iconutil -c icns "$iconset" -o "$out"
 }
 
-# Copies each owner's licence texts into OUT/<owner>/ and writes OUT/README.txt: one line
-# per bundled file with its owner, version, licence, minimum macOS version and homepage.
-bundle_licences() { # manifest out lib_dir
-    local manifest=$1 out=$2 lib=$3 name owner source row version spdx homepage files f src dir
+# Copies each owner's licence texts from the slice's licences folder into OUT/<owner>/ and
+# writes OUT/README.txt: one line per bundled file with its owner, version, licence, minimum
+# macOS version and homepage.
+bundle_licences() { # manifest out lib_dir licences_dir
+    local manifest=$1 out=$2 lib=$3 licences=$4 name owner version spdx homepage minos row
     mkdir -p "$out"
     {
         echo "Libraries bundled in InterDVD Player.app/Contents/Frameworks, one line per file."
@@ -280,63 +325,60 @@ bundle_licences() { # manifest out lib_dir
         echo
         printf '%-28s %-12s %-14s %-36s %-8s %s\n' File Owner Version Licence minOS Homepage
     } >"$out/README.txt"
-    while IFS=$'\t' read -r name owner source; do
+    while IFS=$'\t' read -r name owner version _; do
         row=$(table_row "$owner")
-        IFS=$'\t' read -r _ version spdx homepage files <<<"$row"
-        case "$spdx" in
-            GPL* | AGPL*) die "$owner is licensed $spdx only, which cannot be bundled" ;;
-        esac
-        dir=$(cellar_version_dir "$source")
-        if [ "$version" = - ]; then version=$(basename "$dir"); fi
+        IFS=$'\t' read -r _ _ spdx homepage _ <<<"$row"
         if [ ! -d "$out/$owner" ]; then
-            mkdir -p "$out/$owner"
-            for f in $files; do
-                case "$f" in
-                    cellar:*) src=$dir/${f#cellar:} ;;
-                    repo:*) src=$ROOT/packaging/licenses/${f#repo:} ;;
-                    *) die "bad licence entry $f for $owner" ;;
-                esac
-                [ -f "$src" ] || die "licence text missing: $src"
-                cp "$src" "$out/$owner/"
-            done
+            [ -d "$licences/$owner" ] || die "no licence texts for $owner in the slice"
+            cp -R "$licences/$owner" "$out/"
         fi
+        minos=$(highest_minos "$lib/$name") || die "cannot read the minimum macOS version of $name"
         printf '%-28s %-12s %-14s %-36s %-8s %s\n' "$name" "$owner" "$version" "$spdx" \
-            "$(highest_minos "$lib/$name")" "$homepage" >>"$out/README.txt"
+            "$minos" "$homepage" >>"$out/README.txt"
     done <"$manifest"
     cat >>"$out/README.txt" <<'EOF'
 
 Where a library is offered under several licences, the one listed is the one this package
-relies on: FreeType under the FreeType Licence (its LICENSE.TXT also reproduces the GPL text),
-graphite2 under the LGPL 2.1.
+relies on: FreeType under the FreeType Licence (FTL.TXT), graphite2 under the LGPL 2.1.
 FFmpeg, mpv and libplacebo are compiled from the sources named in libmpv/SOURCE.txt. The other
 libraries are the Homebrew formulas named by the Version column (Homebrew-core sources).
+
+Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org).
+All rights reserved.
 EOF
 }
 
 # Every Mach-O file of the package may load only system libraries and @rpath entries, and
-# may search only @rpath, @loader_path and @executable_path.
+# may search only @rpath, @loader_path and @executable_path. Fails when the package has no
+# Mach-O files or a file cannot be read, so an empty check cannot pass.
 check_package_links() { # stage
-    local f ref rp
+    local f ref rp refs rps files
+    files=$(find "$1" -type f \( -name '*.dylib' -o -path '*/MacOS/*' -o -path '*/Command line/*' \)) ||
+        die "cannot list the Mach-O files in $1"
+    [ -n "$files" ] || die "no Mach-O files found in $1"
     while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        refs=$(otool -L "$f") || die "otool cannot read $f"
         while IFS= read -r ref; do
             case "$ref" in
                 /usr/lib/* | /System/* | @rpath/*) ;;
                 *) die "$f loads $ref" ;;
             esac
-        done < <(otool -L "$f" | sed -n '2,$p' | awk '{print $1}')
+        done <<<"$(sed -n '2,$p' <<<"$refs" | awk '{print $1}')"
+        rps=$(rpaths_of "$f") || die "otool cannot read the search paths of $f"
         while IFS= read -r rp; do
             case "$rp" in
                 "" | @*) ;;
                 *) die "$f searches $rp" ;;
             esac
-        done < <(rpaths_of "$f")
-    done < <(find "$1" -type f \( -name '*.dylib' -o -path '*/MacOS/*' -o -path '*/Command line/*' \))
+        done <<<"$rps"
+    done <<<"$files"
 }
 
 # Lays out, signs and packs one set of binaries into OUT/NAME.dmg.
-# Args: name, bin dir, lib dir, LIBRARIES.tsv, out dir.
+# Args: name, bin dir, lib dir, LIBRARIES.tsv, licences dir, out dir.
 make_dmg() {
-    local name=$1 bin=$2 lib=$3 manifest=$4 out=$5
+    local name=$1 bin=$2 lib=$3 manifest=$4 licences=$5 out=$6
     local stage="$WORK/$name" player packer lic f player_min packer_min
     player="$stage/InterDVD Player.app/Contents"
     packer="$stage/InterDVD Packer.app/Contents"
@@ -364,14 +406,18 @@ make_dmg() {
 
     cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$lic/"
     cp "$ROOT/packaging/LIBMPV-SOURCE-unix.txt" "$lic/libmpv/SOURCE.txt"
-    cp "$ROOT/packaging/licenses/"*.txt "$lic/libmpv/"
-    bundle_licences "$manifest" "$lic/bundled-libraries" "$lib"
+    cp "$ROOT/packaging/licenses/GPL-3.0.txt" "$ROOT/packaging/licenses/LGPL-2.1.txt" \
+        "$ROOT/packaging/licenses/LGPL-3.0.txt" "$lic/libmpv/"
+    bundle_licences "$manifest" "$lic/bundled-libraries" "$lib" "$licences"
     (cd "$ROOT" && cargo about generate --config packaging/third-party-notices/about.toml \
         --workspace packaging/third-party-notices/about.hbs \
         -o "$lic/THIRD-PARTY-NOTICES.html")
     if [ -n "$(find "$stage" -type f \( -iname 'ffmpeg*' -o -iname 'ffprobe*' \))" ]; then
         die "an ffmpeg program ended up in the package"
     fi
+    # The licences also go inside each app, so they stay with it when it is dragged out.
+    cp -R "$lic" "$player/Resources/"
+    cp -R "$lic" "$packer/Resources/"
     check_package_links "$stage"
 
     # install_name_tool and lipo invalidate signatures. Each dylib is signed first, then the
@@ -396,7 +442,8 @@ make_dmg() {
 single() {
     local slice=${1:?SLICE} out=${2:?OUT_DIR} arch
     arch=$(cat "$slice/ARCH")
-    make_dmg "InterDVD-$VERSION-macos-$arch" "$slice/bin" "$slice/lib" "$slice/LIBRARIES.tsv" "$out"
+    make_dmg "InterDVD-$VERSION-macos-$arch" "$slice/bin" "$slice/lib" "$slice/LIBRARIES.tsv" \
+        "$slice/licences" "$out"
 }
 
 merge() {
@@ -415,7 +462,8 @@ merge() {
             [ -f "$arm/$kind/$(basename "$f")" ] || die "$(basename "$f") exists only in the x86_64 slice"
         done
     done
-    make_dmg "InterDVD-$VERSION-macos-universal" "$uni/bin" "$uni/lib" "$arm/LIBRARIES.tsv" "$out"
+    make_dmg "InterDVD-$VERSION-macos-universal" "$uni/bin" "$uni/lib" "$arm/LIBRARIES.tsv" \
+        "$arm/licences" "$out"
 }
 
 case "${1:-}" in
