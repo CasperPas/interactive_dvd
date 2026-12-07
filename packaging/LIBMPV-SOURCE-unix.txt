@@ -18,9 +18,10 @@ Licence
 - Other libraries these link to and the packaging scripts copy alongside
   (for example libass, FreeType, HarfBuzz, FriBidi, GLib and dav1d from
   Homebrew on macOS, or the build system on Linux) keep their own licences.
-  On macOS the licence texts of each of them are in the Licences folder of
-  the app under bundled-libraries/, with a README.txt listing every bundled
-  file, its licence and its version.
+  On macOS the licence texts of each of them are in
+  Contents/Resources/Licences/bundled-libraries of each app (and in the
+  Licences folder at the top of the disk image), with a README.txt listing
+  every bundled file, its licence and its version.
 
 Source
 ------
@@ -30,6 +31,16 @@ download and its SHA-256:
 - https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
 - https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz
 - https://code.videolan.org/videolan/libplacebo (tag v7.387.0)
+
+Modifications
+-------------
+mpv is modified. On macOS, tools/make-lgpl-libmpv.sh applies one patch to
+mpv's video/out/mac/view.swift before building: it removes a branch that
+names MetalLayer, which this build cannot compile (Vulkan is left out). The
+branch is never reached in this build. The patch is the perl command in that
+script (search for "MetalLayer" in the InterDVD repository); the modified
+file is the official tarball's file with that one branch removed. mpv on
+Linux and FFmpeg and libplacebo are not modified.
 
 Replacing the library
 ---------------------
