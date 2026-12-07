@@ -73,7 +73,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Dependencies
         run: |
-          brew install meson ninja nasm pkg-config libass
+          brew install meson ninja nasm pkg-config libass dav1d
           python3 -m pip install --break-system-packages jinja2
       - name: LGPL libmpv
         run: tools/make-lgpl-libmpv.sh "$RUNNER_TEMP/libmpv"
@@ -117,7 +117,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y meson ninja-build nasm pkg-config python3-jinja2 \
-            libass-dev libpulse-dev libasound2-dev libgl-dev libx11-dev libxrandr-dev \
+            libass-dev libdav1d-dev libpulse-dev libasound2-dev libgl-dev libx11-dev libxrandr-dev \
             libxkbcommon-dev libwayland-dev libgtk-3-dev zlib1g-dev
           cargo install cargo-about --locked --features cli
       - name: LGPL libmpv
