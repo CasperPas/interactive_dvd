@@ -85,10 +85,11 @@ docs/
   `dvd-player/src/ui/theme.rs`; the GL blur pass lives in `dvd-mpv-sys` (the only `unsafe` crate), the
   player's `ui/backdrop_blur.rs` drives it.
 - Windows `.zip` and `.msi` made and run from an unpacked copy (player on a packed file, packer window,
-  CLI inspect/pack/trace). macOS `.dmg` and Linux `.AppImage` scripts, `tools/make-lgpl-libmpv.sh` and
-  `.github/workflows/release.yml` are written and statically checked only (shellcheck, actionlint).
-- Open: window chrome by hand on each OS, macOS/Linux packages run, clean-machine/VM run, multi-angle
-  disc, a person's eye pass. See backlog "Player polish and packaging".
+  CLI inspect/pack/trace). The macOS Apple Silicon `.dmg` was made and run on an M5 Pro (macOS 27.0.1);
+  the Linux `.AppImage` script and `.github/workflows/release.yml` are written and statically checked only
+  (shellcheck, actionlint).
+- Open: window chrome by hand on each OS, Linux package run, Intel and universal macOS builds,
+  clean-machine/VM run, multi-angle disc, a person's eye pass. See backlog "Player polish and packaging".
 
 ## Success Criteria
 

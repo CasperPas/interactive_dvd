@@ -52,9 +52,9 @@ VM with oracle, extraction, mux, player core, then the two GUIs.
 | 3 | [VM Decoder, Interpreter and Trace Oracle](./phase-03-vm-decoder-interpreter-and-trace-oracle.md) | Completed |
 | 4 | [VOB Walker, Angles and Subpicture Rendering](./phase-04-vob-walker-angles-and-subpicture-rendering.md) | Done, angles unverified (no multi-angle disc) |
 | 5 | [Encode, Measure, Manifest and Mux](./phase-05-encode-measure-manifest-and-mux.md) | Completed |
-| 6 | [Player Core](./phase-06-player-core.md) | Done on Windows; macOS, angles, nav timer unverified |
+| 6 | [Player Core](./phase-06-player-core.md) | Done on Windows; macOS playback checked on Apple Silicon (traces, cell ends); angles, nav timer, Finder and window chrome unverified |
 | 7 | [Packer GUI](./phase-07-packer-gui.md) | Completed |
-| 8 | [Player Polish and Packaging](./phase-08-player-polish-and-packaging.md) | Done on Windows; macOS/Linux packages, clean-machine install unverified |
+| 8 | [Player Polish and Packaging](./phase-08-player-polish-and-packaging.md) | Done on Windows; macOS arm64 `.dmg` made and run; Intel, universal, Linux and clean-machine install unverified |
 
 ## Dependencies
 

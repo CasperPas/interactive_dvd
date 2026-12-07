@@ -85,7 +85,8 @@ Spike decisions (see `plans/reports/spike-results-261206.md`)
 - FFI: generate bindings once with the bindgen CLI and commit them, so builds need no libclang;
   keep the ISC notice. All `unsafe` stays in `crates/dvd-mpv-sys`.
 - Windows libmpv: `mpv-dev-lgpl-x86_64` from zhongfly/mpv-winbuild (`-Dgpl=false`), loaded
-  dynamically and shipped as a replaceable DLL. macOS LGPL source still open.
+  dynamically and shipped as a replaceable DLL. macOS: own LGPL build (`-Dgpl=false`), see
+  `plans/261207-1016-macos-support/`.
 - Track ids: `track-list[].src-id` equals the Matroska TrackNumber stored in the manifest.
 <!-- Updated: spike results 2026-12-06 - own FFI fallback taken; stop mechanism and track mapping chosen -->
 
