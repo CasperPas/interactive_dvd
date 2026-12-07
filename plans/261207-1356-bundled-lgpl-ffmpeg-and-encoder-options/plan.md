@@ -54,20 +54,20 @@ created: 2026-12-07
 | 3 | [Packages and licences](./phase-03-packages-and-licences.md) | Windows done; macOS, Linux unverified | 1.5d | 1, 2 |
 | 4 | [Encoder detection](./phase-04-encoder-detection.md) | Done | 1.5d | 1 |
 | 5 | [Advanced encoder options](./phase-05-advanced-encoder-options.md) | Done | 1.5d | 4 |
-| 6 | [Acceptance and docs](./phase-06-acceptance-and-docs.md) | Pending | 1d | 3, 5 |
+| 6 | [Acceptance and docs](./phase-06-acceptance-and-docs.md) | Windows done; rest unverified | 1d | 3, 5 |
 
 Order: 1 first (removes the flashing at once). Then 2-3 and 4-5 can go side by side.
 
 ## Acceptance criteria
 
 - [ ] Windows without ffmpeg on `PATH`: install the `.msi`, pack a disc, play the result
-- [ ] No console window appears during a whole GUI pack
+- [x] No console window appears during a whole GUI pack
 - [ ] `ffmpeg -buildconf` of every package has no gpl, nonfree or version3; the matching source archive is made
-- [ ] The encoder list equals what really encodes on the machine, and says why others are missing
-- [ ] Advanced options reach ffmpeg, are saved, and a bad value is refused before the pack starts
-- [ ] Cancel, Resume and CLI Ctrl-C work and leave no ffmpeg running
-- [ ] A work folder from the current version resumes without re-encoding
-- [ ] macOS and Linux packages built and checked, or listed as not verified
+- [x] The encoder list equals what really encodes on the machine, and says why others are missing
+- [x] Advanced options reach ffmpeg, are saved, and a bad value is refused before the pack starts
+- [x] Cancel, Resume and CLI Ctrl-C work and leave no ffmpeg running
+- [x] A work folder from the current version resumes without re-encoding
+- [x] macOS and Linux packages built and checked, or listed as not verified
 
 ## Needs a person or other machine
 

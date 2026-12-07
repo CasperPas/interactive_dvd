@@ -5,9 +5,9 @@ network access; deployment means producing the packages and publishing them as r
 
 | OS | Package | Status |
 |---|---|---|
-| Windows x86_64 | `InterDVD-<version>-windows-x86_64.zip` (portable), `.msi` (per-user install) | Version 0.2.0 with FFmpeg: the `.zip` and the extracted `.msi` packed a disc with SVT-AV1 and HEVC NVENC on Windows 11 with `PATH` reduced to `System32`. Installing the `.msi` over 0.1.0 is not yet tested |
+| Windows x86_64 | `InterDVD-<version>-windows-x86_64.zip` (portable), `.msi` (per-user install) | Version 0.2.0 with FFmpeg 9.1: the `.zip` and the extracted `.msi` packed a disc with SVT-AV1 and HEVC NVENC on Windows 11 with `PATH` reduced to `System32`. Installing the `.msi` over 0.1.0, and a clean Windows machine, are not tested |
 | macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1, before FFmpeg was bundled. The FFmpeg build and the Intel and universal builds are scripted, not run |
-| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Built on Ubuntu 22.04 and run in containers before FFmpeg was bundled (Debian 13 X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering). The build with FFmpeg has not run; not run on a physical Linux desktop. Published labelled unverified |
+| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Built on Ubuntu 22.04 and run in containers before FFmpeg was bundled (Debian 13 X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering). The build with FFmpeg has not run; its FFmpeg needs glibc 2.38, so it does not start on Ubuntu 22.04 (known problem, not fixed). Not run on a physical Linux desktop. Published labelled unverified |
 
 Every package contains `dvd-player`, `dvd-packer-gui`, `dvd-packer-cli`, an LGPL libmpv as a separate
 shared library, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.html` and a libmpv licence folder (`LGPL-2.1.txt`,
@@ -92,7 +92,9 @@ dotnet tool install --global wix --version 5.0.2
 pwsh packaging/windows/make-windows-packages.ps1            # -OutDir dist -SkipMsi -SkipCompile
 ```
 
-Output in `dist/`: the `.zip`, the `.msi` and the unpacked staging folder. The `.msi`
+Output in `dist/`: the `.zip`, the `.msi` and the unpacked staging folder. `-OutDir` is taken relative to the
+repository root (for example `../out`). Check the FFmpeg in a package with `ffmpeg\ffmpeg.exe -hide_banner -buildconf`:
+the output must not name `--enable-gpl`, `--enable-nonfree` or `--enable-version3`. The `.msi`
 (`packaging/windows/interdvd.wxs`) installs per user into `%LOCALAPPDATA%\Programs\InterDVD` without
 administrator rights, adds Start menu entries for the player and the packer, and uninstalls from
 Settings > Apps. Checking a new `.msi` without installing it: `msiexec /a <file>.msi /qn TARGETDIR=<empty dir>`
@@ -146,7 +148,9 @@ not mixed with libmpv's FFmpeg in `usr/lib`); the symbolic links of its librarie
 
 Status: the AppImage without FFmpeg was built in an Ubuntu 22.04 container and run in containers (Debian 13
 X11 and Wayland with sway, Ubuntu 22.04 and 24.04, software rendering). The build with FFmpeg has not run.
-Not run on a physical Linux desktop; FUSE mounting and hardware decoding are untested.
+Its FFmpeg is built on Debian trixie and needs glibc 2.38, which Ubuntu 22.04 (glibc 2.35) lacks: the job
+would fail at `ffmpeg -buildconf` (not run), so publishing waits for a fix (build the Linux FFmpeg in an Ubuntu 22.04
+image). Not run on a physical Linux desktop; FUSE mounting and hardware decoding are untested.
 
 ## Release workflow
 

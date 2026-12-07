@@ -15,8 +15,9 @@
 //!   [`CancelToken`]; [`rebuild_manifest`] derives `manifest.json` again
 //!   from the `ifo.zip` and `sector-map.json` attachments.
 //!
-//! ffmpeg is a user-installed program run as a subprocess with argument
-//! vectors; no name taken from the disc is used as a file name.
+//! ffmpeg is a separate program run as a subprocess with argument vectors:
+//! the copy bundled beside the packer, or one the user chose, or one on
+//! `PATH`. No name taken from the disc is used as a file name.
 
 pub mod audio_track_plan;
 mod bundled_ffmpeg;

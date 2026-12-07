@@ -2,6 +2,11 @@
 
 Open issues and unverified items, appended as phases run.
 
+Update 2026-12-08: the Windows packages now bundle FFmpeg 9.1. Encoder detection and Advanced encoder options
+were checked on the bundled build on Windows, on this PC only. The open items for that work are in
+[plans/261207-1356-bundled-lgpl-ffmpeg-and-encoder-options/backlog.md](../261207-1356-bundled-lgpl-ffmpeg-and-encoder-options/backlog.md).
+The items below are kept as written.
+
 ## Source reader and IFO parser (added 2026-12-06)
 
 - **Reference-tool cross-check incomplete.** No `lsdvd`, no ffmpeg `dvdvideo` demuxer in the local build; running a downloaded HandBrakeCLI was refused by the permission system. Only checked: VTS_01 title duration 19.633 s (IFO) vs 19.616 s (ffprobe on `VTS_01_1.VOB`); VTS_02 title 1 1:46:31.5 (IFO) vs 1:46:37.9 (ffprobe on concatenated `VTS_02_1..5.VOB`, which spans cell discontinuities, so approximate). The 16-title / chapter counts (1, 37, then 5 x 14) are not independently confirmed. Action: confirm with lsdvd, HandBrakeCLI `--scan -t 0`, or VLC's title list once a tool is allowed; libdvdnav oracle (phase 3) also covers this.

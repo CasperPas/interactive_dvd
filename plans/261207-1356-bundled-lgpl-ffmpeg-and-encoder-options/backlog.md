@@ -69,3 +69,20 @@ Open issues that do not block the phase they were found in.
 - **Workflow: the win64 build on a Linux host** skips the host run of the programs (they cannot run there). The full check runs in `make-windows-packages.ps1` on Windows.
 - **Line endings.** Files edited in this phase are LF. Some tracked files in the working tree still have CRLF (`docs/manifest-format.md`, `packaging/third-party-notices/about.toml`, `tools/oracle/src/*`): not part of this phase, not changed.
 - **`dist/` holds old 0.1.0 packages** and an older `nef-adv.mkv` from earlier checks (git-ignored). Delete when no longer needed.
+
+## Phase 6: acceptance and docs
+
+- **Not verified: installing the `.msi`.** Only an administrative extract was run (the packed copy from the extract ran the bundled FFmpeg). Installing over 0.1.0, then packing and playing from the installed folder, is open. So is a clean Windows machine or VM without Rust, ffmpeg or the VC++ runtime.
+- **Not verified: macOS and Linux packages with FFmpeg.** Both bundles are scripted and desk-checked. The Linux bundle needs glibc 2.38 (built on Debian trixie), so the AppImage does not start on Ubuntu 22.04 (known; not fixed). The release workflow has not run.
+- **Not verified: encoders other than those on this PC.** Intel Quick Sync (AV1, HEVC, H.264, VP9), AMD AMF, VAAPI and VideoToolbox are listed as unusable here; their options are from the encoder help only. AV1 NVENC has no device on the RTX 3060. Media Foundation HEVC is refused (`E_FAIL` on frame submit on this GPU).
+- **Hover text not captured.** The automation script has no pointer step, so the tooltip on the ffmpeg label ("Uses FFmpeg under the LGPL 2.1") and on the Advanced controls was not seen in a capture.
+- **Ctrl-C from a background Git Bash task** (phase 1 item) is still not re-tested. The Ctrl-C checks here used the PowerShell harness, which creates its own console.
+- **Console-window watcher checked on Windows Terminal only** (phase 1 item). The classic console host was not run.
+- **Resume after a version change is by design.** The encode fingerprint holds the settings, the disc and the sector ranges, not the ffmpeg binary or its arguments. The 0.1.0 work folder reused 12 of 13 segments with the bundled 9.1 build (the 13th, the 37-cell title, was unfinished and encoded again). A change to an encoder's fixed arguments alone does not re-encode finished segments (see the phase 4 item on AMF and QSV).
+- **Log wording.** `encoding N of M segments` counts the segments to encode, not those still to encode after reuse: the resume run printed `encoding 13 of 13 segments` and reused 12.
+- **A rejected advanced value is saved.** `advanced tune=9` was refused at Start ("Tuning: "9" is not one of 0, 1, 2") but stays in the settings file (seen in the file after the refused run; the window's message was not captured).
+- **Removing the first-play title** (`--skip-title 1` with title 2 kept) fails at manifest validation with "VM dry run from first play: playback stopped before a title or menu". Correct for that disc, but the message does not suggest `--first-play`.
+- **Whole-disc track padding.** The whole NEF Beginner pack adds 2449.2 s of AC3 silence (10.35 MB) to `vts1t/audio/0`, which holds the 17 s title 1 track; the timeline is 2470 s. Check whether this is intended for per-domain tracks.
+- **Corpus tests and non-DVD entries.** `corpus_consistency` and `corpus_decode` fail on a folder that also holds a non-DVD ISO (`NEF Beginner Multi-ROM.iso`, "no VIDEO_TS directory"). They pass when the folder holds only the disc. The tests should skip or report such entries, not fail the run.
+- **GUI cancel logs one more segment start.** After "cancel requested" the log can show `encoding <segment>` before "pack ended". ffmpeg was stopped and none was left, but the segment start is logged after the request.
+- **Default-folder packages.** Rebuilt with the fixed `-OutDir` handling. Their hashes were not taken here: the Bash hook blocks `dist`, and the acceptance copies came from the same script run with `-OutDir`.

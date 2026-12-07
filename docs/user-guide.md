@@ -15,10 +15,10 @@ InterDVD does not decrypt discs. Copy-protected discs must be decrypted by other
 
 | System | Download | How |
 |---|---|---|
-| Windows 10/11, 64-bit | `InterDVD-<version>-windows-x86_64.zip` | Unzip anywhere and run `dvd-player.exe` or `dvd-packer-gui.exe`. Nothing is installed. |
-| | `InterDVD-<version>-windows-x86_64.msi` | Installs for your user only (no administrator rights) with Start menu entries "InterDVD Player" and "InterDVD Packer". Remove it in Settings > Apps. |
-| macOS 27 or later, Apple Silicon | `InterDVD-<version>-macos-arm64.dmg` | Open the disk image and drag both apps to Applications (or run `Command line/dvd-packer-cli` from the image). The apps are not notarised, so the first start is blocked: try to open the app, then open System Settings > Privacy & Security, scroll to the message about the app and click **Open Anyway** (Apple removed the right-click > Open shortcut in macOS 15). **Intel Macs:** not verified. |
-| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | `chmod +x` it and run it (the player); `./InterDVD-...AppImage packer` opens the packer and `... cli --help` the command-line packer. Run only in containers (Debian 13, Ubuntu 22.04 and 24.04; software rendering), not on a physical Linux desktop. |
+| Windows 10/11, 64-bit | `InterDVD-<version>-windows-x86_64.zip` | Unzip anywhere and run `dvd-player.exe` or `dvd-packer-gui.exe`. Nothing is installed, and FFmpeg is included. |
+| | `InterDVD-<version>-windows-x86_64.msi` | Installs for your user only (no administrator rights) with Start menu entries "InterDVD Player" and "InterDVD Packer", and includes FFmpeg. Remove it in Settings > Apps. |
+| macOS 27 or later, Apple Silicon | `InterDVD-<version>-macos-arm64.dmg` | Open the disk image and drag both apps to Applications (or run `Command line/dvd-packer-cli` from the image). The apps are not notarised, so the first start is blocked: try to open the app, then open System Settings > Privacy & Security, scroll to the message about the app and click **Open Anyway** (Apple removed the right-click > Open shortcut in macOS 15). **Intel Macs** and the package with FFmpeg: not verified. |
+| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | `chmod +x` it and run it (the player); `./InterDVD-...AppImage packer` opens the packer and `... cli --help` the command-line packer. Run only in containers (Debian 13, Ubuntu 22.04 and 24.04; software rendering), not on a physical Linux desktop. **Not verified with FFmpeg:** the bundled FFmpeg needs glibc 2.38, so it does not start on Ubuntu 22.04 (a known problem, not fixed). |
 
 Windows may warn about an unknown publisher (the programs are not code-signed); choose "More info" > "Run
 anyway".
@@ -26,18 +26,29 @@ anyway".
 Settings (player volume, packer choices) are kept in `%APPDATA%\InterDVD` on Windows and
 `~/.config/InterDVD` on macOS and Linux.
 
-## ffmpeg (needed for packing)
+## ffmpeg (used for packing)
 
-The packer uses ffmpeg to encode video. It is not included; install it once:
+The packer encodes video with ffmpeg. The Windows packages include FFmpeg 9.1 (LGPL 2.1 or later) beside the
+packer, so you do not install anything to pack (the macOS and Linux packages with FFmpeg are not verified yet).
+The packer uses, in this order:
 
-- Windows: `winget install Gyan.FFmpeg`, or download a build from <https://ffmpeg.org/download.html>.
-- macOS: `brew install ffmpeg`.
-- Linux: your distribution's `ffmpeg` package.
+1. the ffmpeg you choose: **Choose ffmpeg...** in the packer window, or `--ffmpeg <path>` in `dvd-packer-cli`;
+2. the included copy (**Use included ffmpeg** in the window goes back to it);
+3. ffmpeg on the `PATH`, and in Homebrew's folders (`/opt/homebrew/bin`, `/usr/local/bin`), so it also finds
+   one when the app is started from Finder.
 
-The packer looks for ffmpeg on the `PATH` and in Homebrew's folders (`/opt/homebrew/bin`, `/usr/local/bin`), so it also finds it when the app is started from Finder. If it is somewhere else, click **Choose ffmpeg...** in the
-packer window (or pass `--ffmpeg <path>` to `dvd-packer-cli`). The window shows which ffmpeg it found and
-which video encoders it offers; presets that need an encoder your ffmpeg lacks are marked. The player does
-not need ffmpeg.
+The ffmpeg row of the window shows the version, where it comes from (included, from `PATH`, or chosen by
+you) and the video encoders that work on this machine. An encoder that does not work here (no GPU or
+driver, or not in the build) is not offered; the list under **Not available here** gives the reason.
+
+The included FFmpeg is built without the GPL parts, so it has **no x264 and no x265**. For those, install a
+GPL build of ffmpeg yourself (Windows: `winget install Gyan.FFmpeg`, or a build from
+<https://ffmpeg.org/download.html>; macOS: `brew install ffmpeg`; Linux: your distribution's package) and
+choose it with **Choose ffmpeg...** or `--ffmpeg`. The player does not need ffmpeg.
+
+Encoders found on the test PC (Windows 11, NVIDIA RTX 3060) with the included FFmpeg: SVT-AV1 (8 and 10 bit),
+HEVC NVENC (8 and 10 bit), H.264 NVENC (8 bit), H.264 Media Foundation (8 bit), VP9 and FFV1. AV1 NVENC is
+not offered by that GPU. Intel Quick Sync, AMD AMF, VAAPI and VideoToolbox encoders are not verified.
 
 ## Packing a disc
 
@@ -45,18 +56,35 @@ not need ffmpeg.
    or image on the window.
 2. Pick a preset on **Summary / Presets**:
    - **Archival AV1 10-bit** (SVT-AV1): small files, slow.
-   - **Fast HEVC Hardware** (NVIDIA/Intel/AMD encoder): fast, larger files.
-   - **Balanced Upscale** (x265): scaled to 1080 lines.
-3. Optional: **Video** (codec, quality, deinterlacing), **Audio and Subtitles** (leave tracks out, change
-   an audio track's codec), **Structure** (skip titles or menus, change what plays first).
+   - **Fast HEVC Hardware** (the first working NVIDIA, Intel, AMD or, on a Mac, VideoToolbox HEVC encoder): fast, larger files.
+   - **Balanced Upscale** (SVT-AV1, 10-bit, CRF 24): deinterlaced and scaled to 1080 lines.
+3. Optional: **Video** (encoder, quality, speed, 10-bit, deinterlacing, upscale; see Advanced below),
+   **Audio and Subtitles** (leave tracks out, change an audio track's codec), **Structure** (skip titles or
+   menus, change what plays first).
 4. Click **Save as...** to choose the output file, then **Start pack**. Progress shows per stage. You can
    cancel; starting again later resumes from the finished parts (the work folder next to the output,
    `<name>.work`). A work folder belongs to one disc: if it was made for another disc (or by an older
    version), packing stops and asks you to remove that folder or save the `.mkv` under another name.
 
+**Video > Advanced** is closed until you open it. It holds the encoder's own options (for example
+constant quality or an average bitrate with a peak rate, the keyframe interval, and for SVT-AV1 the tuning,
+film grain and sharpness), the **Extra options** box (one `name=value` per line, for an ffmpeg option the
+encoder lists) and **Reset to defaults**. **Test settings** encodes one second with the current settings,
+as Start will, and reports whether they work. A value the encoder refuses is shown in the window, and the
+pack does not start until it is fixed.
+
 Command line: `dvd-packer-cli pack <disc> -o out.mkv --preset fast-hevc-hardware` (`--help` lists every
 option; the work folder is `out.work` next to the output unless `--work <folder>` is given;
 `inspect <disc>` prints the disc's structure).
+
+Encoders and advanced options on the command line:
+
+- `dvd-packer-cli pack --list-encoders` lists every encoder with its test result here (8-bit, 10-bit, or why it
+  is not usable); `pack --list-presets` lists the presets this ffmpeg can use.
+- `pack --video-codec <name>` takes a name from that list, e.g. `svt-av1` or `hevc-nvenc`.
+- `pack --list-encoder-options <codec>` (or `all`) lists an encoder's advanced options, with their IDs and ranges.
+- `pack ... --encoder-option ID=VALUE` sets one (repeatable). `--encoder-option ffmpeg:NAME=VALUE` passes an
+  ffmpeg option the encoder lists. A bad ID or value stops the command before the pack starts.
 
 ## Playing
 
@@ -114,8 +142,13 @@ graphics, and keeps the blur on macOS); `--mute` starts muted this time only.
 - Disc menus with background audio, multi-angle discs and discs with different audio sets per title set
   were not available for testing; they may misbehave.
 - The Linux package has run only in containers, not on a physical Linux desktop; FUSE mounting and hardware
-  decoding are untested. The macOS package was tried on one Apple Silicon Mac only (see Install). The borderless window's dragging, resizing and snapping have been checked by script only;
-  if they misbehave, start with `--native-frame`.
+  decoding are untested. Its bundled FFmpeg needs glibc 2.38 (see Install). The macOS package was tried on
+  one Apple Silicon Mac only (see Install). The borderless window's dragging, resizing and snapping have
+  been checked by script only; if they misbehave, start with `--native-frame`.
+- Encoders not tried on this PC: Intel Quick Sync, AMD AMF, VAAPI and VideoToolbox (the Mac); AV1 NVENC needs
+  a GPU with an AV1 encoder. A hardware encoder that fails its test is not offered; see the ffmpeg section.
+- Advanced options are checked against each encoder's option table (names, ranges, allowed values).
+  **Test settings** runs a one-second encode with the chosen settings to check them with the encoder itself.
 - No automatic updates and no network access: download new versions by hand.
 
 ## Licences
@@ -123,4 +156,6 @@ graphics, and keeps the blur on macOS); `--mute` starts muted this time only.
 InterDVD is licensed under the Apache License 2.0 (`LICENSE`, `NOTICE`). The Rust components it is built
 from are listed with their licences in `THIRD-PARTY-NOTICES.html`. The player uses libmpv, shipped as a
 separate LGPL library you may replace; see the libmpv licence folder in the package (`SOURCE.txt` says
-where its source is and how to replace it). ffmpeg is installed separately and keeps its own licence.
+where its source is and how to replace it). The Windows packages include FFmpeg 9.1 as a separate program under
+the LGPL 2.1 or later: its licence texts and the source notes are in `licenses/ffmpeg/`, and it can be
+replaced by another ffmpeg. `ffmpeg -buildconf` (in the `ffmpeg` folder) prints how it was built.

@@ -70,3 +70,7 @@ the solid surfaces (`osc_pill::glass_visuals`), and the volume slider fills with
 - Central panel on `BACKGROUND` holds the selected tab; the footer (`SURFACE`, border above) holds the
   progress bars, Start/Cancel/Resume and the log.
 - Warnings and errors appear inline next to what they are about, in `WARNING` / `DANGER`.
+- **Video > Advanced:** a collapsible section, closed by default, titled "Advanced (N changed)" so the count
+  shows while it is closed. Its rows are the encoder's own options in the order the option table gives, with
+  "Reset to defaults" first and "Test settings" last; the title keeps its id when the count changes, so the
+  section stays open while options are edited. Encoders without options say so in one muted line.

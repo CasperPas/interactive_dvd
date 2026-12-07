@@ -19,10 +19,14 @@ Using the packages: [docs/user-guide.md](docs/user-guide.md). Design and archite
 
 Early development. `dvd-packer-cli pack` and the `dvd-packer-gui` window convert a disc into one
 interactive `.mkv`; `dvd-player` plays it with its menus behind floating on-screen controls in a
-chromeless window. Packages: Windows `.zip` and `.msi` (made and run on Windows 11); macOS Apple
-Silicon `.dmg` (made and run on an M5 Pro, macOS 27.0.1; Intel and universal builds are unverified);
-Linux x86_64 `.AppImage` built on Ubuntu 22.04 and run in containers (Debian 13 X11 and Wayland, Ubuntu
-22.04 and 24.04, software rendering); not yet run on a physical Linux desktop, and its FUSE mount and
+chromeless window. The Windows packages include FFmpeg 9.1 (LGPL 2.1 or later) as a separate, replaceable program.
+Packages: Windows `.zip` and `.msi`, made and run on Windows 11 with the packaged FFmpeg (the `.msi` was
+extracted, not installed; installing over 0.1.0 and a clean Windows machine are untested); macOS Apple
+Silicon `.dmg` (made and run on an M5 Pro, macOS 27.0.1, before FFmpeg was bundled; the build with FFmpeg,
+Intel and universal builds are unverified); Linux x86_64 `.AppImage` built on Ubuntu 22.04 and run in
+containers before FFmpeg was bundled (Debian 13 X11 and Wayland, Ubuntu 22.04 and 24.04, software
+rendering). The bundled FFmpeg needs glibc 2.38, so the AppImage with FFmpeg does not start on Ubuntu 22.04
+(known problem, not fixed). The Linux package has not run on a physical desktop, and its FUSE mount and
 hardware decoding are untested. The GitHub release workflow has not run yet.
 
 ## Non-goals
@@ -35,17 +39,21 @@ hardware decoding are untested. The GitHub release workflow has not run yet.
 ## Requirements
 
 - Rust toolchain with edition 2024 support (`rustup`, current stable).
-- **ffmpeg** 6 or later (or a 2023+ snapshot) on `PATH`, installed by you. InterDVD runs it as a
-  subprocess and does not bundle it. It needs the concat, mpeg, Matroska and VobSub demuxers, the Matroska and
-  ffmetadata muxers, and the encoder you choose (`libsvtav1`, `libx265` or a hardware HEVC/AV1 encoder).
+- **ffmpeg** for packing. The Windows packages carry FFmpeg 9.1 beside the packer and use it. Outside a package
+  (for example `cargo run`), ffmpeg 6 or later (or a 2023+ snapshot) is needed on `PATH`, or pass
+  `--ffmpeg`. It runs as a subprocess and must have the concat, mpeg, Matroska and VobSub demuxers, the
+  Matroska and ffmetadata muxers, and the encoder you choose. The lookup order is the ffmpeg you choose, the
+  bundled copy, then `PATH`. The bundled build has no x264 or x265 (GPL): for those, install a GPL ffmpeg
+  yourself and choose it.
 - **libmpv** for `dvd-player`. InterDVD loads libmpv at run time and needs an LGPL build (built with
   `-Dgpl=false`). Prebuilt GPL builds are not suitable. On Windows, `tools/fetch-libmpv.ps1` downloads
   the pinned `mpv-dev-lgpl-x86_64` build (zhongfly/mpv-winbuild), checks its SHA-256 and unpacks it into
   `third_party/libmpv/` (git-ignored; needs `7z` on `PATH`). The workspace builds without it.
   On macOS, `tools/make-lgpl-libmpv.sh PREFIX` builds it (FFmpeg, libplacebo and mpv, pinned by SHA-256;
   needs `brew install meson ninja nasm pkg-config libass` and `python3 -m pip install jinja2`), and
-  `--libmpv PREFIX/lib/libmpv.2.dylib` or `IDVD_LIBMPV` points the player at it. ffmpeg comes from
-  `brew install ffmpeg`; the packer app also finds it in the Homebrew folders when started from Finder.
+  `--libmpv PREFIX/lib/libmpv.2.dylib` or `IDVD_LIBMPV` points the player at it. Running from source on
+  macOS, ffmpeg comes from `brew install ffmpeg` (the packer finds it in the Homebrew folders even when
+  started from Finder). The macOS package's own FFmpeg bundle is scripted and not yet built here.
 
 ## Build
 
@@ -127,8 +135,11 @@ cargo run --release -p dvd-packer-cli -- pack --list-presets
 
 | Option | Meaning |
 |---|---|
-| `--preset` | `archival-av1` (SVT-AV1 CRF 24, 10-bit, default), `fast-hevc-hardware` (NVENC/QSV/AMF HEVC, bwdif), `balanced-upscale` (x265 CRF 20, 10-bit, bwdif, 1080 lines) |
-| `--video-codec` | override: `svt-av1`, `av1-nvenc`, `av1-qsv`, `av1-amf`, `x265`, `hevc-nvenc`, `hevc-qsv`, `hevc-amf`, `hevc-videotoolbox` (macOS) |
+| `--preset` | `archival-av1` (SVT-AV1 CRF 24, 10-bit, default), `fast-hevc-hardware` (first working NVENC, QSV, AMF or VideoToolbox HEVC encoder, CRF 24, bwdif), `balanced-upscale` (SVT-AV1 CRF 24, 10-bit, bwdif, 1080 lines) |
+| `--video-codec` | override, by the name `pack --list-encoders` shows (e.g. `svt-av1`, `hevc-nvenc`, `av1-amf`, `x265`) |
+| `--encoder-option` | advanced option of the chosen encoder, `ID=VALUE` (repeatable); `ffmpeg:NAME=VALUE` passes an extra ffmpeg option the encoder lists |
+| `--list-encoders`, `--list-presets` | print the encoders with their test result, or the presets this ffmpeg can use, and exit (`pack --list-encoders`) |
+| `--list-encoder-options [CODEC]` | the advanced options of one encoder, or of every encoder with `all` (`pack --list-encoder-options svt-av1`) |
 | `--quality`, `--speed` | CRF / constant quality; encoder speed preset |
 | `--ten-bit`, `--deinterlace`, `--upscale` | `true`/`false`; `off`/`yadif`/`bwdif`; `true`/`false` |
 | `--audio`, `--lpcm`, `--audio-bitrate` | AC3/DTS/MPEG: `copy`/`opus`/`aac`; LPCM: `flac`/`opus`/`aac`; kbit/s |
@@ -137,11 +148,14 @@ cargo run --release -p dvd-packer-cli -- pack --list-presets
 | `--jobs` | segments encoded at the same time |
 | `--skip-title N`, `--skip-pgc KEY` | leave out titles or PGCs (repeatable) |
 | `--first-play` | new first-play target: `title:N`, `menu:vmgm:<menu>`, `menu:vts<N>:<menu>`, `vmgm-pgc:N` |
-| `--ffmpeg` | ffmpeg binary or folder (default: `PATH`) |
+| `--ffmpeg` | ffmpeg binary or folder (default: the bundled copy, then `PATH`) |
 | `--work` | work directory (default: `<output>.work` beside the output, e.g. `disc.work` for `disc.mkv`) |
 
-Hardware encoders are listed only when a test encode works; an unusable one fails up front and
-names the software encoder to use instead. Ctrl-C cancels (ffmpeg is stopped). Rerunning the same
+Each encoder is found per machine: the encoders listed are the ones that pass a test encode here, and
+`pack --list-encoders` says why the others are missing. An unusable encoder given with `--video-codec`
+fails up front and names the software encoder (SVT-AV1) to use instead. `--encoder-option` values are
+checked against the encoder before the pack starts; a bad value stops it at once. The option IDs and
+ranges are in `pack --list-encoder-options`. Ctrl-C cancels (ffmpeg is stopped). Rerunning the same
 command resumes: extracted segments and segments already encoded with the same settings (and the
 same disc sectors) are reused. A work directory made for another disc is refused, never wiped. The
 work directory can be deleted after a successful pack. Corpus test of pack, cancel, resume and
@@ -164,11 +178,18 @@ cargo run --release -p dvd-packer-gui
   shows titles, menu PGCs, runtime, standard, resolution, frame rate and aspect. The output `.mkv`
   defaults to the disc name in the last output folder (your home folder at first); its work folder
   is `<name>.work` beside it.
-- **ffmpeg row:** the detected ffmpeg, its version and the video encoders that work (hardware
-  encoders must pass a test encode), or the problem and a picker for the binary.
+- **ffmpeg row:** the detected ffmpeg, its version, where it comes from (included, from `PATH`, or chosen by
+  you) and the video encoders that work (hardware encoders must pass a test encode), or the problem and a
+  picker for the binary. Hover the word ffmpeg for its licence line.
 - **Summary / Presets:** the presets usable with this ffmpeg and the settings that will be used.
-- **Video:** encoder (only the working ones), quality 18 to 32, speed preset, 10-bit,
-  deinterlacing, upscale to 1080 lines, parallel encodes.
+- **Video:** encoder (only the working ones, grouped Hardware and Software; the others are under "Not
+  available here"), quality 18 to 32, speed preset, 10-bit, deinterlacing, upscale to 1080 lines, parallel
+  encodes.
+- **Video > Advanced (N changed):** closed by default. The encoder's own options (rate control: constant
+  quality or average bitrate with an optional peak; keyframe interval; and the rest listed by
+  `pack --list-encoder-options`), an Extra options box (one `name=value` per line, for an ffmpeg option the
+  encoder lists), **Test settings** (encodes one second with these settings, as Start will) and **Reset to
+  defaults**. A bad value is shown in the window and refused when you start.
 - **Audio and Subtitles:** what AC3/DTS/MPEG and LPCM audio become, then per track whether it is
   included and whether it is copied or re-encoded (`--exclude-track`, `--track-audio` in the CLI).
 - **Structure:** the tree of titles (chapters, angles), first play, menus, PGCs and cells, with a
@@ -287,5 +308,8 @@ Copyright 2026 Le Tuan Linh (see [NOTICE](NOTICE)).
 Third-party components:
 
 - libmpv is used under the LGPL. Ship or allow replacement of the shared library as the LGPL requires.
-- ffmpeg is a separate program run by the user. Its licence does not apply to InterDVD's code.
+- ffmpeg runs as a separate program. Its licence does not apply to InterDVD's code.
 - Rust crates linked into the binaries must be permissive. `deny.toml` enforces this.
+- FFmpeg 9.1 ships in the Windows packages as a separate program (LGPL 2.1 or later, built without
+  `--enable-gpl`, `--enable-nonfree` or `--enable-version3`). Its licences are in the packages, and its source
+  archive is published beside them ([docs/deployment-guide.md](docs/deployment-guide.md)); it can be replaced.

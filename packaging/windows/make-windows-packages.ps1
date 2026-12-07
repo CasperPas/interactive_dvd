@@ -32,7 +32,7 @@ Set-Location $Root
 $Version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' |
     Select-Object -First 1).Matches[0].Groups[1].Value
 $Name = "InterDVD-$Version-windows-x86_64"
-$Out = Join-Path $Root $OutDir
+$Out = [IO.Path]::GetFullPath((Join-Path $Root $OutDir))
 $Stage = Join-Path $Out $Name
 $Libmpv = Join-Path $Root 'third_party/libmpv/libmpv-2.dll'
 $FfBundle = Join-Path $Root 'third_party/ffmpeg'

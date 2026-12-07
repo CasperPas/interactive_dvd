@@ -21,9 +21,14 @@ Programs in this folder
 
 ffmpeg
 ------
-The packer uses the ffmpeg in the ffmpeg folder unless you choose another one.
-To use another ffmpeg, choose it in the packer window ("Choose ffmpeg...") or
-pass --ffmpeg to dvd-packer-cli. "Use included ffmpeg" goes back to this one.
+The packer uses the ffmpeg in the ffmpeg folder unless you choose another one, and
+ffmpeg on PATH only when neither is there. To use another ffmpeg, choose it in the
+packer window ("Choose ffmpeg...") or pass --ffmpeg to dvd-packer-cli. "Use included
+ffmpeg" goes back to this one.
+
+The included FFmpeg has no x264 or x265 (they are GPL). For those, install a GPL
+ffmpeg build and choose it as above. The packer lists the encoders that work on
+this PC; dvd-packer-cli pack --list-encoders says why the others are missing.
 
 Nothing is installed: unzip anywhere and run. Settings are kept in
 %APPDATA%\InterDVD (player volume, packer choices).
