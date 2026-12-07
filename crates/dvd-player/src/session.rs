@@ -83,7 +83,8 @@ impl Session {
                 .map(|n| format!("; {n}"))
                 .unwrap_or_default()
         );
-        mpv.load(path, matches!(mode, Mode::Loading(_)));
+        let interactive = matches!(mode, Mode::Loading(_));
+        mpv.load(path, interactive, interactive);
         Self {
             path: path.to_path_buf(),
             mode,

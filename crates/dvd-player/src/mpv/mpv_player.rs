@@ -87,9 +87,18 @@ impl MpvPlayer {
     }
 
     /// Loads `path` replacing the current file; `paused` keeps it paused.
-    pub fn load(&self, path: &Path, paused: bool) {
+    /// `interactive` files carry absolute manifest times, so mpv must not
+    /// rebase their start time: it would add the first cluster's timestamp
+    /// (the first audio packet of the file) to every seek, which moves the
+    /// picture off the cell. Plain files get mpv's default back.
+    pub fn load(&self, path: &Path, paused: bool, interactive: bool) {
         Self::report("pause", self.mpv.set_property_flag("pause", paused));
         Self::report("end", self.mpv.set_property_string("end", "none"));
+        Self::report(
+            "rebase-start-time",
+            self.mpv
+                .set_property_string("rebase-start-time", if interactive { "no" } else { "yes" }),
+        );
         // Track choices of a previous (interactive) file persist as options.
         for kind in ["vid", "aid", "sid"] {
             Self::report(kind, self.mpv.set_property_string(kind, "auto"));

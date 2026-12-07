@@ -97,9 +97,14 @@ tar -xzf "$WORK/mpv.tar.gz" -C "$WORK/mpv" --strip-components=1
         fi
     fi
     # rubberband is GPL-licensed and mpv does not gate it on -Dgpl, so it is switched off.
+    # The other optional libraries are switched off explicitly: meson would otherwise
+    # link whatever Homebrew provides, and the packages must not depend on /opt/homebrew
+    # (libass stays: the subtitle renderer).
     meson setup out --prefix="$PREFIX" --libdir=lib --buildtype=release \
         -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dtests=false \
-        -Drubberband=disabled \
+        -Drubberband=disabled -Dlibbluray=disabled -Dlcms2=disabled -Dzimg=disabled \
+        -Djpeg=disabled -Dlibarchive=disabled -Duchardet=disabled -Dsubrandr=disabled \
+        -Dcdda=disabled -Ddvdnav=disabled -Ddvda=disabled -Dvapoursynth=disabled \
         -Dmanpage-build=disabled -Dlua=disabled -Djavascript=disabled
     meson install -C out
 )
