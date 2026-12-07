@@ -68,7 +68,7 @@ impl ToolsInfo {
         if codecs.is_empty() {
             return Err(ffmpeg_problem(&format!(
                 "ffmpeg {} has none of the video encoders InterDVD uses (libsvtav1, libx265, \
-                 NVENC, Quick Sync, AMF)",
+                 NVENC, Quick Sync, AMF, VideoToolbox)",
                 tools.version
             )));
         }
