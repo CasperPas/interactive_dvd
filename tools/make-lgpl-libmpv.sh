@@ -6,12 +6,13 @@
 # (libmpv.2.dylib / libmpv.so.2) plus the FFmpeg and libplacebo shared libraries it
 # needs, installed into PREFIX; the packaging scripts copy them next to the programs.
 #
-# Status: written and statically checked (shellcheck) on Windows; not yet run on a
-# Mac or a Linux machine. The release workflow runs it.
+# Status: built on macOS (Apple silicon, Homebrew build dependencies). Not yet run on Linux;
+# the release workflow runs it.
 #
 # Usage: tools/make-lgpl-libmpv.sh PREFIX
 # Needs: a C compiler, meson, ninja, nasm, pkg-config, python3 with jinja2 (libplacebo),
-# curl, git, plus libass and its font libraries (Homebrew: libass; apt: libass-dev).
+# curl, git, plus libass and its font libraries (Homebrew: libass; apt: libass-dev), and
+# dav1d (Homebrew: dav1d; apt: libdav1d-dev), the software AV1 decoder that archival-av1 discs need.
 # FFmpeg is configured with --enable-version3 so that, like the Windows build, it is
 # LGPL 3; the notice files shipped with the packages say so.
 
@@ -56,7 +57,7 @@ fi
     cd "$WORK/ffmpeg"
     ./configure --prefix="$PREFIX" --enable-shared --disable-static \
         --enable-version3 --disable-programs --disable-doc --disable-debug \
-        --disable-autodetect --enable-zlib ${platform_flags[@]+"${platform_flags[@]}"}
+        --disable-autodetect --enable-zlib --enable-libdav1d ${platform_flags[@]+"${platform_flags[@]}"}
     # Refuse a GPL or non-free configuration.
     if grep -E '^#define CONFIG_(GPL|NONFREE) 1' config.h; then
         echo "FFmpeg configured as GPL or non-free; refusing" >&2
@@ -84,8 +85,21 @@ rm -rf "$WORK/mpv" && mkdir "$WORK/mpv"
 tar -xzf "$WORK/mpv.tar.gz" -C "$WORK/mpv" --strip-components=1
 (
     cd "$WORK/mpv"
+    if [ "$(uname)" = Darwin ]; then
+        # mpv 0.42 names MetalLayer in osdep/mac view code, but meson compiles that class only
+        # with Vulkan, which this build leaves out (libplacebo without Vulkan). The branch
+        # is dead here (the view's layer is always the OpenGL layer), so it is removed. Fail
+        # if the text is not as expected rather than building a different view.
+        perl -0pi -e 's/        if let metalLayer = layer as\? MetalLayer \{\n            return !metalLayer\.isOpaque\n        \}\n\n        return true\n/        return true\n/' video/out/mac/view.swift
+        if grep -q 'MetalLayer' video/out/mac/view.swift; then
+            echo "mpv view.swift: MetalLayer patch did not apply" >&2
+            exit 1
+        fi
+    fi
+    # rubberband is GPL-licensed and mpv does not gate it on -Dgpl, so it is switched off.
     meson setup out --prefix="$PREFIX" --libdir=lib --buildtype=release \
         -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dtests=false \
+        -Drubberband=disabled \
         -Dmanpage-build=disabled -Dlua=disabled -Djavascript=disabled
     meson install -C out
 )

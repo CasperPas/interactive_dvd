@@ -73,7 +73,12 @@ impl BackdropBlur {
         // SAFETY: object creation on the caller's current context.
         let vao = unsafe { gl.create_vertex_array() }.map_err(GlPassError::Gl)?;
         let version = gl.version();
-        let timer_queries = !version.is_embedded
+        // macOS stays off: glow 0.17 picks the query-result entry point by
+        // testing GetQueryBufferObjectiv (GL 4.4), then calls the EXT name,
+        // which a macOS GL 4.1 core context does not have, so reading a result
+        // would panic. Without timer results the GPU-time fallback is inactive.
+        let timer_queries = !cfg!(target_os = "macos")
+            && !version.is_embedded
             && ((version.major, version.minor) >= (3, 3)
                 || gl.supported_extensions().contains("GL_ARB_timer_query"));
         Ok(Self {

@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use dvd_mpv_sys::ffi::MPV_ERROR_OPTION_NOT_FOUND;
 use dvd_mpv_sys::{Mpv, MpvError, MpvLibrary};
 
 use crate::plog;
@@ -34,8 +35,6 @@ impl MpvPlayer {
             ("vo", "libmpv"),
             ("config", "no"),
             ("load-scripts", "no"),
-            ("ytdl", "no"),
-            ("osc", "no"),
             ("input-default-bindings", "no"),
             ("input-vo-keyboard", "no"),
             ("idle", "yes"),
@@ -58,6 +57,16 @@ impl MpvPlayer {
         ];
         for (name, value) in options {
             mpv.set_option(name, value)?;
+        }
+        // `ytdl` and `osc` are options of mpv's bundled Lua scripts (yt-dlp
+        // hook, on-screen controller). Builds without Lua (the macOS libmpv)
+        // do not define them, and the scripts never load with
+        // `load-scripts=no`, so an unknown name changes nothing.
+        for (name, value) in [("ytdl", "no"), ("osc", "no")] {
+            match mpv.set_option(name, value) {
+                Err(MpvError::Api { code, .. }) if code == MPV_ERROR_OPTION_NOT_FOUND => {}
+                other => other?,
+            }
         }
         mpv.initialize()?;
         mpv.set_wakeup_callback(wakeup)?;

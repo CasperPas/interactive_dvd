@@ -88,6 +88,9 @@ impl MpvLibrary {
     pub fn api_version(&self) -> (u32, u32) {
         // SAFETY: the symbol was checked at load; the function takes no
         // arguments and only returns a constant.
+        // `c_ulong` is 64-bit on macOS and Linux and 32-bit on Windows: the
+        // widening is needed there and redundant elsewhere.
+        #[allow(clippy::useless_conversion)]
         let v = u64::from(unsafe { self.raw.mpv_client_api_version() });
         ((v >> 16) as u32, (v & 0xffff) as u32)
     }
