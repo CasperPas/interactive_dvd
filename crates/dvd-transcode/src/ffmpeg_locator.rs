@@ -92,8 +92,8 @@ impl FfmpegTools {
             return true;
         }
         // The probe must use the same quality flag as a real encode: ffmpeg on
-        // Intel Macs rejects VideoToolbox without `-q:v`, so the probe would
-        // pass where the encode fails.
+        // Intel Macs rejects VideoToolbox with `-q:v`, so a probe without the
+        // flag would pass where the real encode fails.
         let mut probe = Command::new(&self.ffmpeg);
         probe
             .args(["-v", "error", "-f", "lavfi", "-i", "color=s=320x240:d=0.2"])
