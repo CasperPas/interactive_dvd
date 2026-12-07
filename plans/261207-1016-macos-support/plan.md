@@ -24,7 +24,7 @@ Continues the open macOS items of [the main plan](../261206-1444-interactive-dvd
 
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | [LGPL libmpv and first run](./phase-01-libmpv-and-first-run.md) | Pending |
+| 1 | [LGPL libmpv and first run](./phase-01-libmpv-and-first-run.md) | Completed |
 | 2 | [macOS app behaviour](./phase-02-macos-app-behaviour.md) | Pending |
 | 3 | [Package (.dmg)](./phase-03-dmg-package.md) | Pending |
 | 4 | [Acceptance and docs](./phase-04-acceptance-and-docs.md) | Pending |
