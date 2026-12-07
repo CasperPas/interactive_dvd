@@ -25,10 +25,11 @@ pub enum VideoCodec {
     HevcNvenc,
     HevcQsv,
     HevcAmf,
+    HevcVideotoolbox,
 }
 
 impl VideoCodec {
-    pub const ALL: [VideoCodec; 8] = [
+    pub const ALL: [VideoCodec; 9] = [
         Self::SvtAv1,
         Self::Av1Nvenc,
         Self::Av1Qsv,
@@ -37,6 +38,7 @@ impl VideoCodec {
         Self::HevcNvenc,
         Self::HevcQsv,
         Self::HevcAmf,
+        Self::HevcVideotoolbox,
     ];
 
     /// ffmpeg encoder name.
@@ -50,6 +52,7 @@ impl VideoCodec {
             Self::HevcNvenc => "hevc_nvenc",
             Self::HevcQsv => "hevc_qsv",
             Self::HevcAmf => "hevc_amf",
+            Self::HevcVideotoolbox => "hevc_videotoolbox",
         }
     }
 
@@ -64,6 +67,7 @@ impl VideoCodec {
             Self::HevcNvenc => "hevc-nvenc",
             Self::HevcQsv => "hevc-qsv",
             Self::HevcAmf => "hevc-amf",
+            Self::HevcVideotoolbox => "hevc-videotoolbox",
         }
     }
 
@@ -96,6 +100,8 @@ impl VideoCodec {
             Self::Av1Nvenc | Self::HevcNvenc => "p5",
             Self::Av1Qsv | Self::HevcQsv => "medium",
             Self::Av1Amf | Self::HevcAmf => "balanced",
+            // VideoToolbox has no speed preset; its quality is the only knob.
+            Self::HevcVideotoolbox => "",
         }
     }
 }
@@ -141,7 +147,7 @@ pub struct VideoSettings {
     /// CRF (software) or constant-quality value (hardware); lower is better.
     pub quality: u8,
     /// Encoder speed preset (`0`..`13` for SVT-AV1, `slow`/`medium`/... for
-    /// x265, `p1`..`p7` for NVENC).
+    /// x265, `p1`..`p7` for NVENC; empty when the encoder has none).
     pub preset: String,
     /// 10-bit output.
     pub ten_bit: bool,

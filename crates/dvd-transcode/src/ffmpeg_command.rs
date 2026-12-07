@@ -130,6 +130,10 @@ pub fn video_codec_args(v: &VideoSettings) -> Vec<String> {
         VideoCodec::HevcAmf | VideoCodec::Av1Amf => a.extend(strings(&[
             "-quality", &v.preset, "-rc", "cqp", "-qp_i", &q, "-qp_p", &q,
         ])),
+        VideoCodec::HevcVideotoolbox => {
+            let vt = videotoolbox_quality(v.quality).to_string();
+            a.extend(strings(&["-q:v", &vt]));
+        }
     }
     let pix_fmt = match (v.ten_bit, v.codec.is_hardware()) {
         (false, _) => "yuv420p",
@@ -138,6 +142,15 @@ pub fn video_codec_args(v: &VideoSettings) -> Vec<String> {
     };
     a.extend(strings(&["-pix_fmt", pix_fmt]));
     a
+}
+
+/// VideoToolbox `-q:v` for a CRF-like quality (lower is better): 1..=100,
+/// higher is better. Steps of 5/3 per CRF step, so CRF 0 gives 100, CRF 24
+/// gives 60 (about the size and SSIM of x265 at CRF 24 on a DVD segment,
+/// measured) and CRF 51 or more gives the floor of 15.
+pub fn videotoolbox_quality(crf_like: u8) -> u8 {
+    let crf = i32::from(crf_like.min(51));
+    (100 - 5 * crf / 3).clamp(1, 100) as u8
 }
 
 /// Codec arguments of one audio output.
@@ -165,4 +178,41 @@ pub fn concat_args(list: &str, out: &str) -> Vec<String> {
 /// Owned copies of string slices.
 pub fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn videotoolbox_quality_is_clamped_and_falls_as_crf_rises() {
+        assert_eq!(videotoolbox_quality(0), 100);
+        assert_eq!(videotoolbox_quality(24), 60);
+        assert_eq!(videotoolbox_quality(51), 15);
+        assert_eq!(videotoolbox_quality(255), 15);
+        let mut previous = u8::MAX;
+        for crf in 0..=u8::MAX {
+            let q = videotoolbox_quality(crf);
+            assert!((1..=100).contains(&q));
+            assert!(q <= previous, "quality rose at CRF {crf}");
+            previous = q;
+        }
+    }
+
+    #[test]
+    fn videotoolbox_arguments_use_constant_quality_and_ten_bit_hardware_format() {
+        let video = VideoSettings {
+            codec: VideoCodec::HevcVideotoolbox,
+            quality: 24,
+            preset: String::new(),
+            ten_bit: true,
+            deinterlace: crate::encode_settings::Deinterlace::Off,
+            upscale: false,
+        };
+        let args = video_codec_args(&video);
+        assert!(args.windows(2).any(|w| w == ["-c:v", "hevc_videotoolbox"]));
+        assert!(args.windows(2).any(|w| w == ["-q:v", "60"]));
+        assert!(args.windows(2).any(|w| w == ["-pix_fmt", "p010le"]));
+        assert!(!args.iter().any(|a| a == "-preset"));
+    }
 }

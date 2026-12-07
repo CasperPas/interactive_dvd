@@ -112,6 +112,7 @@ pub fn is_hardware_encoder(name: &str) -> bool {
         "_mf",
         "_d3d12va",
         "_vulkan",
+        "_videotoolbox",
     ]
     .iter()
     .any(|s| name.ends_with(s))

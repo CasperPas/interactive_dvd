@@ -8,10 +8,11 @@ use crate::error::{Result, TranscodeError};
 use crate::ffmpeg_locator::FfmpegTools;
 
 /// Hardware HEVC encoders tried, in order, by the hardware preset.
-const HARDWARE_HEVC: [VideoCodec; 3] = [
+const HARDWARE_HEVC: [VideoCodec; 4] = [
     VideoCodec::HevcNvenc,
     VideoCodec::HevcQsv,
     VideoCodec::HevcAmf,
+    VideoCodec::HevcVideotoolbox,
 ];
 
 /// The named presets.
@@ -19,7 +20,8 @@ const HARDWARE_HEVC: [VideoCodec; 3] = [
 pub enum Preset {
     /// SVT-AV1, 10-bit, CRF 24, no deinterlacing (keeps the source fields).
     ArchivalAv1,
-    /// First usable hardware HEVC encoder, quality 24, bwdif.
+    /// First usable hardware HEVC encoder (NVENC, Quick Sync, AMF, then
+    /// VideoToolbox), quality 24, bwdif.
     FastHevcHardware,
     /// x265 10-bit CRF 20, bwdif, scaled to 1080 lines.
     BalancedUpscale,
@@ -117,6 +119,7 @@ impl VideoCodec {
                 "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow",
             ],
             Self::Av1Amf | Self::HevcAmf => &["speed", "balanced", "quality"],
+            Self::HevcVideotoolbox => &[],
         }
     }
 }

@@ -44,13 +44,17 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
             });
             ui.end_row();
             ui.label("Speed preset");
-            egui::ComboBox::from_id_salt("speed")
-                .selected_text(video.preset.clone())
-                .show_ui(ui, |ui| {
-                    for p in video.codec.speed_presets() {
-                        ui.selectable_value(&mut video.preset, (*p).to_owned(), *p);
-                    }
-                });
+            if video.codec.speed_presets().is_empty() {
+                ui.weak("not used by this encoder");
+            } else {
+                egui::ComboBox::from_id_salt("speed")
+                    .selected_text(video.preset.clone())
+                    .show_ui(ui, |ui| {
+                        for p in video.codec.speed_presets() {
+                            ui.selectable_value(&mut video.preset, (*p).to_owned(), *p);
+                        }
+                    });
+            }
             ui.end_row();
             ui.label("10-bit");
             ui.checkbox(
@@ -90,11 +94,16 @@ pub fn describe_video(v: &VideoSettings) -> String {
         Deinterlace::Yadif => "yadif",
         Deinterlace::Bwdif => "bwdif",
     };
+    let speed = if v.preset.is_empty() {
+        String::new()
+    } else {
+        format!(" speed {}", v.preset)
+    };
     format!(
-        "{} quality {} speed {}, {}, {}{}",
+        "{} quality {}{}, {}, {}{}",
         v.codec.name(),
         v.quality,
-        v.preset,
+        speed,
         if v.ten_bit { "10-bit" } else { "8-bit" },
         deinterlace,
         if v.upscale {

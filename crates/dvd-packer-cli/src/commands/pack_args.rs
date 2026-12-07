@@ -33,10 +33,11 @@ pub struct PackArgs {
     /// archival-av1 | fast-hevc-hardware | balanced-upscale.
     #[arg(long, default_value = "archival-av1")]
     pub preset: Preset,
-    /// svt-av1 | av1-nvenc | av1-qsv | av1-amf | x265 | hevc-nvenc | hevc-qsv | hevc-amf.
+    /// svt-av1 | av1-nvenc | av1-qsv | av1-amf | x265 | hevc-nvenc | hevc-qsv | hevc-amf |
+    /// hevc-videotoolbox (macOS).
     #[arg(long)]
     pub video_codec: Option<VideoCodec>,
-    /// CRF / constant quality (lower is better).
+    /// CRF / constant quality (lower is better; hevc-videotoolbox maps it to its 1..100 scale).
     #[arg(long)]
     pub quality: Option<u8>,
     /// Encoder speed preset (SVT-AV1 0..13, x265 slow/medium/..., NVENC p1..p7).
