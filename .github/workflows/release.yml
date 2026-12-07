@@ -183,7 +183,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/ffmpeg-linux-x86_64
-          key: ffmpeg-linux-${{ hashFiles('tools/ffmpeg-pins.sh', 'tools/ffmpeg-win64.Dockerfile', 'tools/make-lgpl-ffmpeg.sh', 'tools/check-lgpl-ffmpeg.sh') }}
+          key: ffmpeg-linux-${{ hashFiles('tools/ffmpeg-pins.sh', 'tools/ffmpeg-win64.Dockerfile', 'tools/ffmpeg-linux.Dockerfile', 'tools/make-lgpl-ffmpeg.sh', 'tools/check-lgpl-ffmpeg.sh', 'tools/check-linux-glibc-baseline.sh') }}
       - name: FFmpeg 9.1 (Linux)
         if: steps.cache.outputs.cache-hit != 'true'
         run: tools/make-lgpl-ffmpeg.sh native "$RUNNER_TEMP/ffmpeg-linux-x86_64"
@@ -221,9 +221,10 @@ jobs:
             before FFmpeg was added; the build with FFmpeg, and the universal (Apple Silicon and
             Intel) build, are **unverified**. Signed ad hoc, not notarised: the first start is
             blocked, so open the app, then use System Settings > Privacy & Security > Open Anyway.
-          - Linux .AppImage (x86_64): built on Ubuntu 22.04 and run in containers (Debian 13
-            X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering) before FFmpeg was added.
-            The build with FFmpeg is **unverified**, and so is FUSE mounting and hardware decoding.
+          - Linux .AppImage (x86_64): built on Ubuntu 22.04 with FFmpeg 9.1, and run in containers
+            (Ubuntu 22.04, Ubuntu 24.04 and Debian 13; software rendering, no physical desktop). It is
+            **unverified** on a physical desktop, and so are FUSE mounting, GPU encoders and hardware
+            decoding. The FFmpeg in it has no VAAPI encoder.
 
           Every package includes FFmpeg 9.1 (LGPL 2.1 or later) as a replaceable program; its
           licences and source notes are in licenses/ffmpeg (Licences/ffmpeg on macOS,

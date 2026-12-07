@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
 # Makes the Linux x86_64 .AppImage of InterDVD: the three programs, the LGPL libmpv
 # from tools/make-lgpl-libmpv.sh (with the FFmpeg and libplacebo libraries next to
-# it), the FFmpeg 9.1 program bundle from tools/make-lgpl-ffmpeg.sh linux, and the
+# it), the FFmpeg 9.1 program bundle from tools/make-lgpl-ffmpeg.sh native, and the
 # libraries they need that a desktop system may lack, collected by linuxdeploy.
 # Running the AppImage starts the player; `InterDVD.AppImage packer` starts the packer
 # window and `InterDVD.AppImage cli ...` the command-line packer.
 #
 # The FFmpeg bundle is copied whole into usr/lib/interdvd/ffmpeg/ (bin/, lib/), apart
-# from libmpv's own libraries in usr/lib. Its programs find their libraries through
-# RUNPATH $ORIGIN/../lib, and the script checks that they load nothing from usr/lib.
+# from libmpv's own libraries in usr/lib. It is copied after linuxdeploy has run, so
+# linuxdeploy never rewrites its programs or libraries; the finished AppImage is then
+# extracted and checked against the bundle (same bytes, same links, the same libraries).
+# The bundle's programs find their libraries through RUNPATH $ORIGIN/../lib.
 #
-# Status: unverified with FFmpeg. Not built or run on the Windows build PC (no Docker there).
-# The AppImage without FFmpeg was built in an Ubuntu 22.04 container and run in containers
-# (Debian 13 X11 and Wayland/sway, Ubuntu 22.04, Ubuntu 24.04) with software rendering; it
-# has not run on a physical Linux desktop.
+# Status: the AppImage with the FFmpeg bundle was built in an Ubuntu 22.04 container and run in
+# containers (Ubuntu 22.04, 24.04 and Debian 13 under Xvfb; software rendering, no ffmpeg or libva
+# installed). It has not run on a physical Linux desktop, and its FUSE mount is not tested
+# (APPIMAGE_EXTRACT_AND_RUN=1 is used).
 #
 # Usage: packaging/linux/make-linux-appimage.sh LIBMPV_PREFIX FFMPEG_PREFIX OUT_DIR
-# Needs: Rust, cargo-about, curl, and FUSE or APPIMAGE_EXTRACT_AND_RUN=1 for linuxdeploy.
+# Needs: Rust, cargo-about, curl, binutils, and FUSE or APPIMAGE_EXTRACT_AND_RUN=1 for linuxdeploy.
+# Build it on Ubuntu 22.04: the AppImage must run on glibc 2.35 (checked by tools/check-linux-glibc-baseline.sh).
 
 set -euo pipefail
 
@@ -31,6 +34,15 @@ VERSION=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$ROOT/Cargo.toml" | head -
 NAME="InterDVD-$VERSION-linux-x86_64"
 LINUXDEPLOY_URL=https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
 LINUXDEPLOY_SHA256=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+
+# Manifest of a bundle folder (bin/ and lib/ under DIR): SHA-256 of each file, target of each link.
+bundle_manifest() { # dir
+    (cd "$1" && find bin lib -print | LC_ALL=C sort | while IFS= read -r p; do
+        if [ -L "$p" ]; then echo "link $p -> $(readlink "$p")"
+        elif [ -f "$p" ]; then echo "$(sha256sum "$p" | cut -d' ' -f1) $p"
+        fi
+    done)
+}
 
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
@@ -48,23 +60,9 @@ cp -P "$PREFIX"/lib/libmpv.so* "$PREFIX"/lib/libav*.so* "$PREFIX"/lib/libsw*.so*
     "$PREFIX"/lib/libplacebo.so* "$APPDIR/usr/lib/"
 [ -e "$APPDIR/usr/lib/libmpv.so.2" ] || { echo "libmpv.so.2 missing" >&2; exit 1; }
 
-# The FFmpeg program bundle has its own folder, so it is not mixed with libmpv's FFmpeg in
-# usr/lib. cp -a keeps the symbolic links the libraries need.
-FFAPP="$APPDIR/usr/lib/interdvd/ffmpeg"
-mkdir -p "$FFAPP"
+# The FFmpeg bundle must be whole: its programs and the libraries they link.
 [ -x "$FFPREFIX/bin/ffmpeg" ] && [ -x "$FFPREFIX/bin/ffprobe" ] || { echo "ffmpeg bundle missing in $FFPREFIX/bin" >&2; exit 1; }
-cp -a "$FFPREFIX/bin" "$FFPREFIX/lib" "$FFAPP/"
-compgen -G "$FFAPP/lib/libavcodec.so*" >/dev/null || { echo "no libavcodec in $FFPREFIX/lib" >&2; exit 1; }
-# The bundled programs must load only the bundle and the system, not libmpv's copies in usr/lib.
-# ldd prints $ORIGIN/../lib unnormalised, so each folder is resolved before it is compared.
-ffapp_lib=$(cd "$FFAPP/lib" && pwd -P)
-while IFS= read -r path; do
-    folder=$(cd "$(dirname "$path")" 2>/dev/null && pwd -P) || folder=$path
-    case "$folder" in
-        "$ffapp_lib"|/lib|/lib/*|/lib64|/lib64/*|/usr/lib|/usr/lib/*|/usr/lib64|/usr/lib64/*) ;;
-        *) echo "bundled ffmpeg loads $path" >&2; exit 1 ;;
-    esac
-done < <(ldd "$FFAPP/bin/ffmpeg" "$FFAPP/bin/ffprobe" | awk '/=>/ { print $3 }' | sort -u)
+compgen -G "$FFPREFIX/lib/libavcodec.so*" >/dev/null || { echo "no libavcodec in $FFPREFIX/lib" >&2; exit 1; }
 
 # Notices.
 doc="$APPDIR/usr/share/doc/interdvd"
@@ -80,7 +78,7 @@ done
 {
     cat "$ROOT/packaging/FFMPEG-SOURCE.txt"
     echo
-    "$FFAPP/bin/ffmpeg" -hide_banner -buildconf 2>&1
+    "$FFPREFIX/bin/ffmpeg" -hide_banner -buildconf 2>&1
 } >"$ffdoc/SOURCE.txt"
 (cd "$ROOT" && cargo about generate --config packaging/third-party-notices/about.toml \
     --workspace packaging/third-party-notices/about.hbs -o "$doc/THIRD-PARTY-NOTICES.html")
@@ -121,17 +119,17 @@ fi
 echo "$LINUXDEPLOY_SHA256  $tool" | sha256sum -c -
 chmod 755 "$tool"
 
-# FFmpeg programs may sit only in the bundle's bin folder.
-stray=$(find "$APPDIR" -type f \( -name ffmpeg -o -name ffprobe \) ! -path "$FFAPP/bin/*")
+# FFmpeg programs may sit only in the bundle's bin folder (checked again once it is copied in).
+stray=$(find "$APPDIR" -type f \( -name ffmpeg -o -name ffprobe \))
 if [ -n "$stray" ]; then
-    echo "an ffmpeg program outside the bundle: $stray" >&2
+    echo "an ffmpeg program in the AppDir before the bundle: $stray" >&2
     exit 1
 fi
 
 # linuxdeploy must resolve libmpv's FFmpeg and libplacebo dependencies
 # (libavcodec.so.61 and the rest) from $PREFIX/lib, which is not on the default
 # search path, so the prefix goes on its library path for its calls only.
-# Pass 1 deploys the AppDir; pass 2 packs it once the licences are in place.
+# Pass 1 deploys the AppDir; pass 2 packs it once the licences and the bundle are in place.
 linuxdeploy_args=(
     --appdir "$APPDIR"
     --executable "$APPDIR/usr/bin/dvd-player"
@@ -190,9 +188,38 @@ while IFS= read -r lib; do
         while IFS= read -r text; do cp -L "$text" "$bundled/common-licenses/"; done
 done < <(find "$APPDIR/usr/lib" -type f \( -name '*.so' -o -name '*.so.*' \) | sort)
 
+# linuxdeploy's copies of FFmpeg libraries in usr/lib must be libmpv's own: a second FFmpeg
+# there would be the duplicate the bundle is kept apart from.
+while IFS= read -r lib; do
+    name=$(basename "$lib")
+    [ -e "$PREFIX/lib/$name" ] || { echo "usr/lib has an FFmpeg library libmpv does not use: $name" >&2; exit 1; }
+done < <(find "$APPDIR/usr/lib" \( -name 'libav*.so*' -o -name 'libsw*.so*' \) -print)
+
+# The FFmpeg program bundle, copied after linuxdeploy so that nothing rewrites it.
+FFAPP="$APPDIR/usr/lib/interdvd/ffmpeg"
+mkdir -p "$FFAPP"
+cp -a "$FFPREFIX/bin" "$FFPREFIX/lib" "$FFAPP/"
+[ "$(bundle_manifest "$FFPREFIX")" = "$(bundle_manifest "$FFAPP")" ] || { echo "the FFmpeg bundle copy differs from $FFPREFIX" >&2; exit 1; }
+# The bundled programs must load only the bundle and the C/C++ runtime, and no symbol newer than Ubuntu 22.04.
+bash "$ROOT/tools/check-lgpl-ffmpeg.sh" --platform linux --libraries-only "$FFAPP/bin"
+bash "$ROOT/tools/check-linux-glibc-baseline.sh" "$APPDIR"
+
 (
     cd "$OUT"
     LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" LDAI_OUTPUT="$NAME.AppImage" \
         "$tool" --appdir "$APPDIR" --output appimage
 )
+
+# Checks of the finished AppImage, extracted (no FUSE needed): the bundle inside is the bundle
+# that was copied in, its programs load what the bundle holds, and every ELF file is within the baseline.
+verify="$OUT/verify-extract"
+rm -rf "$verify"; mkdir -p "$verify"
+(cd "$verify" && "$OUT/$NAME.AppImage" --appimage-extract >/dev/null)
+extracted="$verify/squashfs-root"
+[ "$(bundle_manifest "$FFPREFIX")" = "$(bundle_manifest "$extracted/usr/lib/interdvd/ffmpeg")" ] \
+    || { echo "the FFmpeg bundle in the AppImage differs from $FFPREFIX" >&2; exit 1; }
+bash "$ROOT/tools/check-lgpl-ffmpeg.sh" --platform linux --libraries-only "$extracted/usr/lib/interdvd/ffmpeg/bin"
+bash "$ROOT/tools/check-linux-glibc-baseline.sh" "$extracted"
+rm -rf "$verify"
+
 echo "AppImage: $OUT/$NAME.AppImage"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks an FFmpeg bundle before it is packaged: the licence and configuration reported by the
 # programs, the licence texts shipped beside them, the parts the packer needs, a software encode
-# per encoder, and the libraries the programs load (only the bundle or the operating system).
-# Exits 1 and names each failed check.
+# per encoder, and the libraries the programs load (only the bundle or, on Linux, the C/C++ runtime
+# and no symbol newer than Ubuntu 22.04). Exits 1 and names each failed check.
 #
 # Usage: tools/check-lgpl-ffmpeg.sh --platform win64|linux|macos [--skip-library-check|--libraries-only] BIN_DIR
 #   BIN_DIR holds ffmpeg and ffprobe (ffmpeg.exe and ffprobe.exe on Windows); the bundle root is its parent.
@@ -14,6 +14,7 @@
 
 set -u
 
+HERE=$(cd "$(dirname "$0")" && pwd)
 platform=
 skip_libs=0
 libs_only=0
@@ -52,7 +53,11 @@ check_libraries() {
     local libs_ok=1 f line path dll lower objdump_cmd skip_dll_check=0
     case "$platform" in
         linux)
-            local bundle_lib
+            # The bundle's own libraries, and from the system only the C and C++ runtime that every
+            # Ubuntu 22.04 desktop has. Any other system library (libva, libdrm, ...) would stop the
+            # bundle from starting on a system without it, so it is refused here.
+            local bundle_lib system_runtime
+            system_runtime=" libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libgcc_s.so.1 libstdc++.so.6 "
             bundle_lib=$(cd "$root/lib" 2>/dev/null && pwd -P || echo /nonexistent)
             for f in "$bin"/ffmpeg "$bin"/ffprobe "$root"/lib/lib*.so*; do
                 [ -e "$f" ] || continue
@@ -60,16 +65,26 @@ check_libraries() {
                     case "$line" in
                         *"not found"*) echo "  $f: $line"; libs_ok=0 ;;
                         *"=>"*)
+                            soname=$(awk '{ print $1 }' <<<"$line")
                             path=$(sed -E 's/.*=> ([^ ]+).*/\1/' <<<"$line")
                             # Compare the resolved folder: ldd prints paths such as bin/../lib/x.
                             folder=$(cd "$(dirname "$path")" 2>/dev/null && pwd -P || echo "$path")
                             case "$folder" in
-                                "$bundle_lib"|/lib|/lib/*|/lib64|/lib64/*|/usr/lib|/usr/lib/*|/usr/lib64|/usr/lib64/*) ;;
+                                "$bundle_lib") ;;
+                                /lib|/lib/*|/lib64|/lib64/*|/usr/lib|/usr/lib/*|/usr/lib64|/usr/lib64/*)
+                                    case "$system_runtime" in
+                                        *" $soname "*) ;;
+                                        *) echo "  $f: $soname from $path is not in the base system runtime"; libs_ok=0 ;;
+                                    esac ;;
                                 *) echo "  $f: $path"; libs_ok=0 ;;
                             esac ;;
                     esac
                 done < <(ldd "$f" 2>&1)
-            done ;;
+            done
+            # Symbol versions newer than Ubuntu 22.04 (glibc 2.35, libstdc++ 3.4.30) would fail there.
+            if [ -d "$root/lib" ] && ! bash "$HERE/check-linux-glibc-baseline.sh" "$bin" "$root/lib"; then
+                libs_ok=0
+            fi ;;
         macos)
             for f in "$bin"/ffmpeg "$bin"/ffprobe "$root"/lib/lib*.dylib; do
                 [ -e "$f" ] || continue

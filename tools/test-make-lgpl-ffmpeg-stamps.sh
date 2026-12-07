@@ -16,7 +16,7 @@ export IDVD_FFMPEG_TEST_NO_MAIN
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir "$WORK/tools"
-cp "$HERE/ffmpeg-pins.sh" "$HERE/make-lgpl-ffmpeg.sh" "$HERE/ffmpeg-win64.Dockerfile" "$WORK/tools/"
+cp "$HERE/ffmpeg-pins.sh" "$HERE/make-lgpl-ffmpeg.sh" "$HERE/ffmpeg-win64.Dockerfile" "$HERE/ffmpeg-linux.Dockerfile" "$WORK/tools/"
 
 failures=0
 check() { # description, condition result (0 = holds)
@@ -46,6 +46,10 @@ cp "$HERE/make-lgpl-ffmpeg.sh" "$WORK/tools/make-lgpl-ffmpeg.sh"
 echo "# a package changed" >> "$WORK/tools/ffmpeg-win64.Dockerfile"
 check "a changed builder image changes the key (rebuild)" "$(differs "$base" "$(build_key "$WORK/tools")")"
 cp "$HERE/ffmpeg-win64.Dockerfile" "$WORK/tools/ffmpeg-win64.Dockerfile"
+
+echo "# a Linux image changed" >> "$WORK/tools/ffmpeg-linux.Dockerfile"
+check "a changed Linux builder image changes the key (rebuild)" "$(differs "$base" "$(build_key "$WORK/tools")")"
+cp "$HERE/ffmpeg-linux.Dockerfile" "$WORK/tools/ffmpeg-linux.Dockerfile"
 
 other=$(stamp_path "$WORK/deps" "$base" ffmpeg)
 changed=$(stamp_path "$WORK/deps" "0123456789abcdef" ffmpeg)

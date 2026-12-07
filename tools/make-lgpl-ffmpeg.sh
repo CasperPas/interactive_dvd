@@ -9,7 +9,8 @@
 #   tools/make-lgpl-ffmpeg.sh native PREFIX                this OS: Linux x86_64 (in the builder image) or macOS (host)
 #   tools/make-lgpl-ffmpeg.sh source-archive OUT.tar.xz    pinned sources, build scripts, SHA256SUMS
 #
-# Pins and hashes: tools/ffmpeg-pins.sh. Builder image: tools/ffmpeg-win64.Dockerfile.
+# Pins and hashes: tools/ffmpeg-pins.sh. Builder images: tools/ffmpeg-win64.Dockerfile (Debian, win64)
+# and tools/ffmpeg-linux.Dockerfile (Ubuntu 22.04, Linux x86_64: the AppImage must run on 22.04).
 # win64 and Linux build inside the image (docker run on a Docker engine). The bundle comes back
 # as PREFIX.tar and is extracted to PREFIX, except a Linux bundle on a Windows host: its libraries
 # are symlinks, which a Windows host cannot create from a tar, so the tar is kept.
@@ -17,7 +18,7 @@
 # Environment:
 #   IDVD_FFMPEG_DOWNLOADS     verified source cache (default PREFIX/../ffmpeg-downloads)
 #   IDVD_FFMPEG_WORK          macOS build tree (default PREFIX/../ffmpeg-build-native)
-#   IDVD_FFMPEG_IMAGE         builder image tag (default idvd-ffmpeg-builder)
+#   IDVD_FFMPEG_IMAGE         builder image tag (default idvd-ffmpeg-builder, or idvd-ffmpeg-builder-linux for native)
 #   IDVD_FFMPEG_DOCKER_CONTEXT docker context to build in (default: the active context)
 #   IDVD_FFMPEG_CPUS          whole CPUs the image build and the build container may use (default: no limit)
 #   IDVD_FFMPEG_MEMORY        memory limit, e.g. 8g; swap is limited to the same value (default: no limit)
@@ -26,8 +27,9 @@
 #   (a changed pin or script rebuilds by itself; see build_key)
 #   JOBS                      parallel make jobs (default: CPUs)
 #
-# Status: the win64 and Linux x86_64 bundles were built from the pinned source archive and passed
-# tools/check-lgpl-ffmpeg.sh. The macOS path is desk-checked only: it has not been built or run.
+# Status: the win64 bundle was built from the pinned source archive and passed tools/check-lgpl-ffmpeg.sh.
+# The Linux x86_64 bundle (Ubuntu 22.04 image) was built and run in containers (see docs/deployment-guide.md).
+# The macOS path is desk-checked only: it has not been built or run.
 
 set -euo pipefail
 
@@ -35,7 +37,6 @@ TOOLS=$(cd "$(dirname "$0")" && pwd)
 . "$TOOLS/ffmpeg-pins.sh"
 
 JOBS=${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
-IMAGE=${IDVD_FFMPEG_IMAGE:-idvd-ffmpeg-builder}
 MINGW=x86_64-w64-mingw32
 LABEL=idvd-ffmpeg=1
 DOCKER=(docker)
@@ -191,8 +192,8 @@ make_source_archive() { # out.tar.xz
     cp -r "$dl"/ffmpeg-$FFMPEG_VERSION.tar.xz* "$dl"/ffmpeg-devel.asc "$dl"/svt-av1-v*.tar.gz "$dl"/libvpx-v*.tar.gz \
        "$dl"/opus-*.tar.gz "$dl"/nv-codec-headers-*.tar.gz "$dl"/libvpl-v*.tar.gz "$dl"/dav1d-*.tar.gz \
        "$dl/amf-include" "$dl/licences" "$stage/downloads/"
-    cp "$TOOLS"/make-lgpl-ffmpeg.sh "$TOOLS"/ffmpeg-pins.sh "$TOOLS"/ffmpeg-win64.Dockerfile \
-       "$TOOLS"/check-lgpl-ffmpeg.sh "$stage/tools/"
+    cp "$TOOLS"/make-lgpl-ffmpeg.sh "$TOOLS"/ffmpeg-pins.sh "$TOOLS"/ffmpeg-win64.Dockerfile "$TOOLS"/ffmpeg-linux.Dockerfile \
+       "$TOOLS"/check-lgpl-ffmpeg.sh "$TOOLS"/check-linux-glibc-baseline.sh "$stage/tools/"
     (cd "$stage" && find downloads tools -type f | sort | while IFS= read -r f; do
         printf '%s  %s\n' "$(sha_of "$f")" "$f"
      done > SHA256SUMS)
@@ -207,7 +208,7 @@ make_source_archive() { # out.tar.xz
 # key, a hash of the pins, this script and the builder image's Dockerfile. A changed pin or script
 # therefore rebuilds what it changes; an unchanged one is reused.
 build_key() { # tools-dir
-    cat "$1/ffmpeg-pins.sh" "$1/make-lgpl-ffmpeg.sh" "$1/ffmpeg-win64.Dockerfile" |
+    cat "$1/ffmpeg-pins.sh" "$1/make-lgpl-ffmpeg.sh" "$1/ffmpeg-win64.Dockerfile" "$1/ffmpeg-linux.Dockerfile" |
         if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -c1-16
 }
 
@@ -277,7 +278,9 @@ EOF
                 # quotes keep the shell from expanding it.
                 ff_env_ldflags="-Wl,-rpath,'\$\$\$\$ORIGIN/../lib:\$\$\$\$ORIGIN'"
                 ff_env_ldexeflags="-Wl,-rpath,'\$\$ORIGIN/../lib:\$\$ORIGIN'"
-                platform_flags=(--enable-libvpl --enable-ffnvcodec --enable-nvenc --enable-vaapi)
+                # VAAPI is left out on purpose: libva and libdrm would be host libraries that a system
+                # without them cannot start the bundle with. Hardware encoding here is NVENC and QSV.
+                platform_flags=(--enable-libvpl --enable-ffnvcodec --enable-nvenc)
             fi
             ;;
         *) echo "unknown target $target" >&2; return 1 ;;
@@ -422,30 +425,45 @@ build_in_image() { # target prefix downloads-dir
     extract_licences "$dl"
     [ "$target" = win64 ] && extract_amf_headers "$dl" || true
 
+    # Each target has its own image: win64 on Debian (unchanged), Linux on Ubuntu 22.04.
+    local image dockerfile base_args=()
+    if [ "$target" = win64 ]; then
+        image=${IDVD_FFMPEG_IMAGE:-idvd-ffmpeg-builder}
+        dockerfile=ffmpeg-win64.Dockerfile
+        base_args=(--build-arg DEBIAN_IMAGE_DIGEST="$DEBIAN_IMAGE_DIGEST" --build-arg DEBIAN_SNAPSHOT="$DEBIAN_SNAPSHOT")
+    else
+        image=${IDVD_FFMPEG_IMAGE:-idvd-ffmpeg-builder-linux}
+        dockerfile=ffmpeg-linux.Dockerfile
+        base_args=(--build-arg UBUNTU_IMAGE_DIGEST="$UBUNTU_IMAGE_DIGEST" --build-arg UBUNTU_SNAPSHOT="$UBUNTU_SNAPSHOT")
+    fi
+
     limit_flags build
-    echo "== builder image $IMAGE (base $DEBIAN_IMAGE_DIGEST)"
+    echo "== builder image $image ($dockerfile)"
     "${DOCKER[@]}" build --quiet --label "$LABEL" ${LIMITS[@]+"${LIMITS[@]}"} \
-        --build-arg DEBIAN_IMAGE_DIGEST="$DEBIAN_IMAGE_DIGEST" \
-        --build-arg DEBIAN_SNAPSHOT="$DEBIAN_SNAPSHOT" \
-        -f "$TOOLS/ffmpeg-win64.Dockerfile" -t "$IMAGE" "$TOOLS" >/dev/null
+        ${base_args[@]+"${base_args[@]}"} \
+        -f "$TOOLS/$dockerfile" -t "$image" "$TOOLS" >/dev/null
 
     # The container receives the verified sources it reads (not the full AMF archive), the AMF
-    # headers, the licences and the three scripts. Build state persists in a named volume for rebuilds.
+    # headers, the licences and the scripts. Build state persists in a named volume for rebuilds.
     vol="idvd-ffmpeg-work-$target"
     if [ "${IDVD_FFMPEG_FRESH:-}" = 1 ]; then "${DOCKER[@]}" volume rm -f "$vol" >/dev/null; fi
     "${DOCKER[@]}" volume create --label "$LABEL" "$vol" >/dev/null
     limit_flags run
-    echo "== build $target in $IMAGE (volume $vol)"
+    echo "== build $target in $image (volume $vol)"
+    # The AMF headers exist only for win64 (extract_amf_headers), so only that target sends them.
+    local amf_member=()
+    if [ "$target" = win64 ]; then amf_member=("$b/amf-include"); fi
     tar -C "$(dirname "$dl")" --transform "s,^$b/,downloads/," -cf - \
         "$b/ffmpeg-$FFMPEG_VERSION.tar.xz" "$b/ffmpeg-$FFMPEG_VERSION.tar.xz.asc" \
         "$b/ffmpeg-$FFMPEG_VERSION.tar.xz.pq.asc" "$b/ffmpeg-devel.asc" \
         "$b/svt-av1-v$SVT_AV1_VERSION.tar.gz" "$b/libvpx-v$LIBVPX_VERSION.tar.gz" \
         "$b/opus-$OPUS_VERSION.tar.gz" "$b/nv-codec-headers-$NV_CODEC_HEADERS_VERSION.tar.gz" \
-        "$b/libvpl-v$LIBVPL_VERSION.tar.gz" "$b/dav1d-$DAV1D_VERSION.tar.gz" "$b/amf-include" "$b/licences" \
-        -C "$TOOLS/.." tools/make-lgpl-ffmpeg.sh tools/ffmpeg-pins.sh tools/ffmpeg-win64.Dockerfile tools/check-lgpl-ffmpeg.sh \
+        "$b/libvpl-v$LIBVPL_VERSION.tar.gz" "$b/dav1d-$DAV1D_VERSION.tar.gz" ${amf_member[@]+"${amf_member[@]}"} "$b/licences" \
+        -C "$TOOLS/.." tools/make-lgpl-ffmpeg.sh tools/ffmpeg-pins.sh tools/ffmpeg-win64.Dockerfile \
+        tools/ffmpeg-linux.Dockerfile tools/check-lgpl-ffmpeg.sh tools/check-linux-glibc-baseline.sh \
       | "${DOCKER[@]}" run --rm -i --name "idvd-ffmpeg-build-$target" --label "$LABEL" ${LIMITS[@]+"${LIMITS[@]}"} \
           -v "$vol:/work/build" -e IDVD_FFMPEG_IN_CONTAINER=1 -e JOBS="$JOBS" \
-          "$IMAGE" sh -c "set -e; mkdir -p /work/in /work/out; tar -C /work/in -xf -; \
+          "$image" sh -c "set -e; mkdir -p /work/in /work/out; tar -C /work/in -xf -; \
             bash /work/in/tools/make-lgpl-ffmpeg.sh $target /work/out/$name >&2; \
             tar -C /work/out -cf - $name" > "$prefix.tar.part"
     mv "$prefix.tar.part" "$prefix.tar"

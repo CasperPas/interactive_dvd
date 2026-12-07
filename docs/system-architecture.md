@@ -363,8 +363,8 @@ drafts a release with macOS and Linux labelled unverified. Steps: [deployment gu
 
 ## 9. Known limits
 
-- The FFmpeg bundle of the Linux AppImage needs glibc 2.38 (it is built on Debian trixie), so it does not start
-  on Ubuntu 22.04, where the AppImage job runs. Known and not fixed.
+- The Linux AppImage was run only in containers (Ubuntu 22.04, 24.04 and Debian 13; Xvfb, software rendering).
+  Its FFmpeg has no VAAPI encoder. It relies on desktop libraries that linuxdeploy leaves out (see the deployment guide).
 - Encoders not verified on hardware: Intel Quick Sync, AMD AMF, VAAPI, VideoToolbox (macOS) and AV1 NVENC (this
   PC's RTX 3060 has no AV1 encoder). Their options come from the encoder help and have not been checked on a GPU.
 - Windows packages were made and run on Windows 11; the macOS arm64 `.dmg` was made and run on one Apple

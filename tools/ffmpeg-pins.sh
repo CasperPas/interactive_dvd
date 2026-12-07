@@ -62,3 +62,8 @@ LIBVPL_SHA256=4de3e2faf1e8307fb282e4a43f443191810f6a6b0a484fffa7995ba1c814c6ec
 # Build image: Debian trixie, pinned by manifest digest; apt reads a dated snapshot.
 DEBIAN_IMAGE_DIGEST=sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 DEBIAN_SNAPSHOT=20261201T000000Z
+
+# Linux x86_64 bundle: Ubuntu 22.04 (glibc 2.35), so the bundle runs where the AppImage does. Image
+# pinned by digest; apt reads the Ubuntu snapshot of the same date (tools/ffmpeg-linux.Dockerfile).
+UBUNTU_IMAGE_DIGEST=sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+UBUNTU_SNAPSHOT=20261201T000000Z

@@ -118,12 +118,17 @@ tar -xzf "$WORK/mpv.tar.gz" -C "$WORK/mpv" --strip-components=1
     # The other optional libraries are switched off explicitly: meson would otherwise
     # link whatever Homebrew provides, and the packages must not depend on /opt/homebrew
     # (libass stays: the subtitle renderer).
+    # On Linux, VAAPI is off: mpv would link the host's libva, and a system without libva could not
+    # start the player (the AppImage carries no libva). macOS has no VAAPI, so the option is Linux-only.
+    platform_options=()
+    if [ "$(uname)" != Darwin ]; then platform_options=(-Dvaapi=disabled); fi
     meson setup out --prefix="$PREFIX" --libdir=lib --buildtype=release \
         -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dtests=false \
         -Drubberband=disabled -Dlibbluray=disabled -Dlcms2=disabled -Dzimg=disabled \
         -Djpeg=disabled -Dlibarchive=disabled -Duchardet=disabled -Dsubrandr=disabled \
         -Dcdda=disabled -Ddvdnav=disabled -Ddvda=disabled -Dvapoursynth=disabled \
-        -Dmanpage-build=disabled -Dlua=disabled -Djavascript=disabled
+        -Dmanpage-build=disabled -Dlua=disabled -Djavascript=disabled \
+        ${platform_options[@]+"${platform_options[@]}"}
     meson install -C out
 )
 
