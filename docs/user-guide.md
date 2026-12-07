@@ -18,7 +18,7 @@ InterDVD does not decrypt discs. Copy-protected discs must be decrypted by other
 | Windows 10/11, 64-bit | `InterDVD-<version>-windows-x86_64.zip` | Unzip anywhere and run `dvd-player.exe` or `dvd-packer-gui.exe`. Nothing is installed. |
 | | `InterDVD-<version>-windows-x86_64.msi` | Installs for your user only (no administrator rights) with Start menu entries "InterDVD Player" and "InterDVD Packer". Remove it in Settings > Apps. |
 | macOS 27 or later, Apple Silicon | `InterDVD-<version>-macos-arm64.dmg` | Open the disk image and drag both apps to Applications (or run `Command line/dvd-packer-cli` from the image). The apps are not notarised, so the first start is blocked: try to open the app, then open System Settings > Privacy & Security, scroll to the message about the app and click **Open Anyway** (Apple removed the right-click > Open shortcut in macOS 15). **Intel Macs:** not verified. |
-| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | `chmod +x` it and run it (the player); `./InterDVD-...AppImage packer` opens the packer and `... cli --help` the command-line packer. **Unverified:** not tried on Linux. |
+| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | `chmod +x` it and run it (the player); `./InterDVD-...AppImage packer` opens the packer and `... cli --help` the command-line packer. Run only in containers (Debian 13, Ubuntu 22.04 and 24.04; software rendering), not on a physical Linux desktop. |
 
 Windows may warn about an unknown publisher (the programs are not code-signed); choose "More info" > "Run
 anyway".
@@ -113,8 +113,8 @@ graphics, and keeps the blur on macOS); `--mute` starts muted this time only.
 - Menus whose cells are far apart in the file cost a short seek between them.
 - Disc menus with background audio, multi-angle discs and discs with different audio sets per title set
   were not available for testing; they may misbehave.
-- The Linux package has not been tried yet, and the macOS package was tried on one Apple Silicon Mac only
-  (see Install). The borderless window's dragging, resizing and snapping have been checked by script only;
+- The Linux package has run only in containers, not on a physical Linux desktop; FUSE mounting and hardware
+  decoding are untested. The macOS package was tried on one Apple Silicon Mac only (see Install). The borderless window's dragging, resizing and snapping have been checked by script only;
   if they misbehave, start with `--native-frame`.
 - No automatic updates and no network access: download new versions by hand.
 

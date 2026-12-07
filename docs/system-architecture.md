@@ -350,7 +350,8 @@ drafts a release with macOS and Linux labelled unverified. Steps: [deployment gu
 ## 9. Known limits
 
 - Windows packages were made and run on Windows 11; the macOS arm64 `.dmg` was made and run on one Apple
-  Silicon Mac (macOS 27). Intel and universal macOS builds and the Linux package are unverified.
+  Silicon Mac (macOS 27). Intel and universal macOS builds are unverified. The Linux x86_64 AppImage was built
+  on Ubuntu 22.04 and run in containers (software rendering); it has not run on a physical Linux desktop.
 - The borderless window's drag, resize, snap and caption buttons were exercised by scripted clicks only;
   a person has to confirm them by hand on each OS (`--native-frame` is the fallback).
 - The FFmpeg licence of the Windows libmpv (LGPL 3 per its build project) is not stated inside the DLL.

@@ -7,7 +7,7 @@ network access; deployment means producing the packages and publishing them as r
 |---|---|---|
 | Windows x86_64 | `InterDVD-<version>-windows-x86_64.zip` (portable), `.msi` (per-user install) | Made and run on Windows 11 |
 | macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1. Intel and universal builds are scripted, not run |
-| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Scripts written and statically checked; published labelled unverified |
+| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Built on Ubuntu 22.04 and run in containers (Debian 13 X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering); not run on a physical Linux desktop. Published labelled unverified |
 
 Every package contains `dvd-player`, `dvd-packer-gui`, `dvd-packer-cli`, an LGPL libmpv as a separate
 shared library, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.html` and a libmpv licence folder (`LGPL-2.1.txt`,
@@ -87,15 +87,22 @@ and notarisation are open (see the plan backlog).
 ## Linux (.AppImage)
 
 ```sh
-sudo apt-get install meson ninja-build nasm pkg-config python3-jinja2 libass-dev libpulse-dev \
+sudo apt-get install ninja-build nasm pkg-config python3-jinja2 libass-dev libdav1d-dev libpulse-dev \
   libasound2-dev libgl-dev libx11-dev libxrandr-dev libxkbcommon-dev libwayland-dev libgtk-3-dev zlib1g-dev
+python3 -m pip install --user meson==1.7.2    # Ubuntu 22.04's meson (0.61) is too old for mpv
 tools/make-lgpl-libmpv.sh "$HOME/libmpv"
-packaging/linux/make-linux-appimage.sh "$HOME/libmpv" dist
+APPIMAGE_EXTRACT_AND_RUN=1 packaging/linux/make-linux-appimage.sh "$HOME/libmpv" dist
 ```
 
 linuxdeploy (pinned release, SHA-256 checked) collects the libraries a desktop may lack. Build on the
 oldest distribution to support (the workflow uses Ubuntu 22.04). Without FUSE set
-`APPIMAGE_EXTRACT_AND_RUN=1`.
+`APPIMAGE_EXTRACT_AND_RUN=1`. The script fails if a bundled distribution library has no copyright
+file; those files, and the licence texts they cite, are in `usr/share/doc/interdvd/bundled-libraries`
+inside the AppImage.
+
+Status: the x86_64 AppImage was built in an Ubuntu 22.04 container and run in containers (Debian 13
+X11 and Wayland with sway, Ubuntu 22.04 and 24.04, software rendering). Not yet run on a physical
+Linux desktop; FUSE mounting and hardware decoding are untested.
 
 ## Release workflow
 
@@ -103,7 +110,7 @@ oldest distribution to support (the workflow uses Ubuntu 22.04). Without FUSE se
 (`fetch-libmpv.ps1`, `make-windows-packages.ps1`), the macOS slice jobs (arm64 on `macos-15`, x86_64 on
 `macos-15-intel`) and merge job, and the Linux job; on a tag it drafts a GitHub release with all files,
 the notes marking macOS and Linux unverified. A person publishes the draft after trying the packages.
-The workflow was checked with actionlint and shellcheck; it has not run yet.
+The workflow was checked with actionlint and shellcheck; it has not run yet on GitHub.
 
 ## Before publishing
 

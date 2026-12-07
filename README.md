@@ -21,7 +21,9 @@ Early development. `dvd-packer-cli pack` and the `dvd-packer-gui` window convert
 interactive `.mkv`; `dvd-player` plays it with its menus behind floating on-screen controls in a
 chromeless window. Packages: Windows `.zip` and `.msi` (made and run on Windows 11); macOS Apple
 Silicon `.dmg` (made and run on an M5 Pro, macOS 27.0.1; Intel and universal builds are unverified);
-Linux `.AppImage` scripts and the release workflow exist but have not run yet (unverified).
+Linux x86_64 `.AppImage` built on Ubuntu 22.04 and run in containers (Debian 13 X11 and Wayland, Ubuntu
+22.04 and 24.04, software rendering); not yet run on a physical Linux desktop, and its FUSE mount and
+hardware decoding are untested. The GitHub release workflow has not run yet.
 
 ## Non-goals
 
