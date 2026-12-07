@@ -159,7 +159,7 @@ impl DvdRuntime {
         match self.clock.current().cloned() {
             Some(span) if t.cell == cell => {
                 self.clock.on_seek();
-                self.issue_seek(span.start + t.offset, mpv);
+                mpv.seek_exact(span.start + t.offset);
             }
             _ => self.feed(
                 Event::TimeSearch {
