@@ -103,7 +103,7 @@ the window; it appears in the Subtitles menu.
 Player options (`dvd-player --help`): `--native-frame` uses the system window frame instead of the
 borderless one (use it if dragging or resizing misbehaves); `--backdrop auto|blur|flat` chooses the
 background of the controls (blurred video, or a plain translucent fill; `auto` switches to plain on slow
-graphics); `--mute` starts muted this time only.
+graphics, and keeps the blur on macOS); `--mute` starts muted this time only.
 
 ## Known limits
 
