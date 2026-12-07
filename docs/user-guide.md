@@ -109,6 +109,7 @@ graphics, and keeps the blur on macOS); `--mute` starts muted this time only.
 
 - Encrypted (CSS) discs are not supported; UDF-only images without an ISO 9660 part fail with an error.
 - Switching angles in the middle of a scene jumps briefly (it is a seek).
+- The on-screen controls cover the bottom of the picture while they are shown, and subtitles there with them.
 - Menus whose cells are far apart in the file cost a short seek between them.
 - Disc menus with background audio, multi-angle discs and discs with different audio sets per title set
   were not available for testing; they may misbehave.
