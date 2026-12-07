@@ -14,3 +14,22 @@
 
 ## Needs a person
 Mouse drag and resize of the window, Finder double click, sound by ear.
+
+## Results (2026-12-07, Apple Silicon, macOS 27.0.1)
+
+| Step | Result |
+|------|--------|
+| 1. Live vs CLI traces | Equal in 13/13 runs (Beginner disc) and 14/14 runs (disc 2) |
+| 2. Cell ends | 27/27 captures match the last frame of their cell (Beginner disc); 3 are distinguishable from the next range, most title cells end on black |
+| 3. Plain mode | Plain file plus dropped `.srt` checked |
+| 4. Packer app | Pack, cancel and resume checked; ffmpeg from Finder's PATH not checked |
+| 5. Regression | Not recorded in this round |
+| 6. Docs | Updated in the main plan (phases 6 and 8, backlog), the README status, `docs/`, and the release notes text in `release.yml` |
+
+Also: VideoToolbox HEVC packs both discs with every cell start on a keyframe; tests, clippy, fmt and
+`cargo deny check licenses` pass; both apps start through LaunchServices from the mounted arm64 `.dmg`
+and load only bundled or system libraries.
+
+Needs a person: fullscreen, traffic lights, window drag and resize, Finder double click, sound by ear.
+Untested: Intel, universal, release workflow. See `plan.md` for the release pipeline findings (script
+executable bits, publish job).
