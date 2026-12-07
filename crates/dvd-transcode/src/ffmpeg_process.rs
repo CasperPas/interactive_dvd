@@ -1,18 +1,20 @@
 //! Running ffmpeg/ffprobe as subprocesses: argument vectors only (no
 //! shell), a working directory for short relative paths, progress parsed
 //! from stdout, the tail of stderr kept for errors, and cancellation by
-//! killing the process.
+//! killing the process. Every child is started with `tool_command`, which
+//! hides its console window, so the cancel path is the only way it stops.
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::thread;
 use std::time::Duration;
 
 use crate::error::{Result, TranscodeError};
 use crate::job_events::CancelToken;
 use crate::progress_parser::{FfmpegProgress, ProgressParser};
+use crate::tool_command::tool_command;
 
 /// stderr lines kept for the error message of a failed run.
 const STDERR_TAIL: usize = 12;
@@ -74,29 +76,50 @@ pub fn run_ffmpeg(
     }
 }
 
-/// Runs `program args` in `cwd` to completion and returns its stdout.
-pub fn run_capture(program: &Path, args: &[String], cwd: &Path) -> Result<Vec<u8>> {
-    let out = Command::new(program)
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| process_error(program, "cannot start", e.to_string()))?;
-    if !out.status.success() {
-        let text = String::from_utf8_lossy(&out.stderr);
-        let detail: Vec<&str> = text.lines().rev().take(STDERR_TAIL).collect();
-        let detail: Vec<&str> = detail.into_iter().rev().collect();
-        return Err(process_error(
-            program,
-            &out.status.to_string(),
-            detail.join(" | "),
-        ));
+/// Runs `program args` in `cwd` to completion and returns its stdout. Kills
+/// the process and returns `Cancelled` when `cancel` fires, as `run_ffmpeg` does.
+pub fn run_capture(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    cancel: &CancelToken,
+) -> Result<Vec<u8>> {
+    cancel.check()?;
+    let mut child = spawn(program, args, cwd)?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut out) = stdout {
+            let _ = out.read_to_end(&mut bytes);
+        }
+        bytes
+    });
+    let tail = thread::spawn(move || stderr_tail(stderr));
+    let status = loop {
+        if cancel.is_cancelled() {
+            stop(child, reader, tail);
+            return Err(TranscodeError::Cancelled);
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => thread::sleep(POLL),
+            Err(e) => {
+                stop(child, reader, tail);
+                return Err(process_error(program, "wait failed", e.to_string()));
+            }
+        }
+    };
+    let bytes = reader.join().unwrap_or_default();
+    if status.success() {
+        return Ok(bytes);
     }
-    Ok(out.stdout)
+    let detail = tail.join().unwrap_or_default();
+    Err(process_error(program, &status.to_string(), detail))
 }
 
 fn spawn(program: &Path, args: &[String], cwd: &Path) -> Result<Child> {
-    Command::new(program)
+    tool_command(program)
         .args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())
@@ -108,7 +131,7 @@ fn spawn(program: &Path, args: &[String], cwd: &Path) -> Result<Child> {
 
 /// Kills and reaps `child`, then joins its pipe readers (they end once the
 /// child's pipes close), so no process or thread outlives the run.
-fn stop(mut child: Child, reader: thread::JoinHandle<()>, tail: thread::JoinHandle<String>) {
+fn stop<T>(mut child: Child, reader: thread::JoinHandle<T>, tail: thread::JoinHandle<String>) {
     let _ = child.kill();
     let _ = child.wait();
     let _ = reader.join();

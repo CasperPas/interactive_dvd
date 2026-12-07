@@ -1,14 +1,13 @@
 //! Optional ffprobe sanity check of the extracted segments: the streams
 //! ffprobe finds and its duration against the NAV PTM span of the cells
 //! (the IFO cell times are printed beside it; they are approximate).
-//! Needs `ffprobe` on PATH.
+//! Uses the ffprobe the tools lookup found; a cancelled run stops it.
 
 use std::path::Path;
-use std::process::Command;
-
-use anyhow::Context;
 
 use dvd_transcode::extract::SegmentRecord;
+use dvd_transcode::ffmpeg_process::run_capture;
+use dvd_transcode::{CancelToken, FfmpegTools, TranscodeError};
 
 /// Allowed difference between the ffprobe duration and the NAV PTM span.
 const TOLERANCE_SECONDS: f64 = 0.1;
@@ -16,28 +15,41 @@ const TOLERANCE_RATIO: f64 = 0.01;
 
 /// Probes every non-empty segment and prints one line each, flagging
 /// segments without video or whose duration is off; returns the number of
-/// flagged segments.
-pub fn probe_segments(dir: &Path, records: &[SegmentRecord]) -> anyhow::Result<usize> {
+/// flagged segments. A segment whose ffprobe fails is flagged with the reason.
+pub fn probe_segments(
+    tools: &FfmpegTools,
+    dir: &Path,
+    records: &[SegmentRecord],
+    cancel: &CancelToken,
+) -> anyhow::Result<usize> {
     let mut outliers = 0;
     for r in records.iter().filter(|r| r.sectors_written > 0) {
-        let out = Command::new("ffprobe")
-            .args([
-                "-v",
-                "error",
-                "-probesize",
-                "200M",
-                "-analyzeduration",
-                "200M",
-            ])
-            .args([
-                "-show_entries",
-                "format=duration:stream=codec_type,codec_name",
-            ])
-            .args(["-of", "json"])
-            .arg(dir.join(&r.file))
-            .output()
-            .context("running ffprobe (is it on PATH?)")?;
-        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+        let args: Vec<String> = [
+            "-v",
+            "error",
+            "-probesize",
+            "200M",
+            "-analyzeduration",
+            "200M",
+            "-show_entries",
+            "format=duration:stream=codec_type,codec_name",
+            "-of",
+            "json",
+        ]
+        .map(str::to_owned)
+        .into_iter()
+        .chain(std::iter::once(r.file.clone()))
+        .collect();
+        let out = match run_capture(&tools.ffprobe, &args, dir, cancel) {
+            Ok(out) => out,
+            Err(TranscodeError::Cancelled) => anyhow::bail!("cancelled"),
+            Err(e) => {
+                outliers += 1;
+                println!("probe {}: {e}  OUTLIER", r.file);
+                continue;
+            }
+        };
+        let json: serde_json::Value = serde_json::from_slice(&out).unwrap_or_default();
         let duration = json["format"]["duration"]
             .as_str()
             .and_then(|d| d.parse::<f64>().ok());

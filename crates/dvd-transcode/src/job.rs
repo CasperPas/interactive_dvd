@@ -122,7 +122,7 @@ impl PackJob {
             cancel,
             &mut |_| {},
         )?;
-        let joined = keyframes(&probe_packets(&tools, work, &video, "v:0")?);
+        let joined = keyframes(&probe_packets(&tools, work, &video, "v:0", cancel)?);
         let timeline = measure_cells(&segments, &placement, &joined)
             .map_err(crate::TranscodeError::Timeline)?;
         events.info(format!(
@@ -184,6 +184,7 @@ impl PackJob {
             plan: &prepared.plan,
             chapters: prepared.chapters,
             joins: &tracks.joins,
+            cancel,
         })?;
         checks.iter().for_each(|c| events.info(c.clone()));
         std::fs::rename(&part, &output).map_err(io_err(&output))?;

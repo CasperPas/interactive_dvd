@@ -143,6 +143,7 @@ fn tools(encoders: &[&str]) -> FfmpegTools {
             .iter()
             .map(|e| (*e).to_owned())
             .collect::<BTreeSet<_>>(),
+        source: dvd_transcode::ToolSource::System,
     }
 }
 

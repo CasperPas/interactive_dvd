@@ -1,10 +1,20 @@
 //! ffmpeg status row: the detected binary, its version and usable video
 //! encoders, or the problem with a picker for the binary.
 
+use dvd_transcode::ToolSource;
 use eframe::egui;
 
 use super::error_text;
 use crate::app_state::{AppState, ToolsStatus, UiAction};
+
+/// Words for where the ffmpeg in use came from, shown after its path.
+fn source_text(source: ToolSource) -> &'static str {
+    match source {
+        ToolSource::Chosen => "chosen by you",
+        ToolSource::Bundled => "included",
+        ToolSource::System => "from PATH",
+    }
+}
 
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>) {
     let idle = !state.is_running();
@@ -17,9 +27,10 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>
             }
             ToolsStatus::Ready(info) => {
                 ui.label(format!(
-                    "{} at {}",
+                    "{} at {} ({})",
                     info.tools.version,
-                    info.tools.ffmpeg.display()
+                    info.tools.ffmpeg.display(),
+                    source_text(info.tools.source)
                 ));
                 let names: Vec<&str> = info.codecs.iter().map(|c| c.name()).collect();
                 ui.weak(format!("video encoders: {}", names.join(", ")));
@@ -45,7 +56,8 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>
         }
         let custom = state.settings.ffmpeg.is_some();
         if ui
-            .add_enabled(enabled && custom, egui::Button::new("Use ffmpeg from PATH"))
+            .add_enabled(enabled && custom, egui::Button::new("Use included ffmpeg"))
+            .on_hover_text("Forget the chosen ffmpeg and use the included one, or the one on PATH")
             .clicked()
         {
             actions.push(UiAction::UseFfmpeg(None));

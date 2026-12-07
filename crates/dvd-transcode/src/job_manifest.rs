@@ -99,7 +99,7 @@ pub fn prepare_mux(i: &ManifestInputs<'_>) -> Result<PreparedMux> {
     let probe = format!("{MUX_DIR}/track-headers.mkv");
     let args = mux_args(&plan, &probe, true);
     run_ffmpeg(&i.tools.ffmpeg, &args, i.work, i.cancel, &mut |_| {})?;
-    let numbers = read_track_numbers(i.tools, i.work, Path::new(&probe))?;
+    let numbers = read_track_numbers(i.tools, i.work, Path::new(&probe), i.cancel)?;
     record.video.track = numbers.video;
     for t in &plan.tracks {
         let number = *numbers

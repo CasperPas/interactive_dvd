@@ -11,6 +11,7 @@ use crate::error::{Result, TranscodeError, io_err};
 use crate::ffmpeg_command::strings;
 use crate::ffmpeg_locator::FfmpegTools;
 use crate::ffmpeg_process::run_capture;
+use crate::job_events::CancelToken;
 use crate::matroska_mux::{MuxPlan, TrackKind};
 use crate::pack_record::{manifest_json, rebuild_manifest};
 use crate::timestamp_probe::{keyframes, probe_json, probe_packets};
@@ -32,6 +33,8 @@ pub struct VerifyInputs<'a> {
     /// Per audio track tag: (segment offset, disc audio start relative to
     /// the segment's first video frame).
     pub joins: &'a [(String, Vec<(f64, f64)>)],
+    /// Stops the ffprobe and ffmpeg runs of the checks when the pack is cancelled.
+    pub cancel: &'a CancelToken,
 }
 
 /// Runs every check; returns report lines and the largest join drift in
@@ -47,7 +50,7 @@ pub fn verify_output(i: &VerifyInputs<'_>) -> Result<(Vec<String>, f64)> {
             failed.push(text)
         }
     };
-    let info = probe_json(i.tools, i.work, &name)?;
+    let info = probe_json(i.tools, i.work, &name, i.cancel)?;
     let tag = info["format"]["tags"]["DVD_INTERACTIVE_FORMAT"].as_str();
     check(
         tag == Some(FORMAT_VERSION),
@@ -86,7 +89,7 @@ pub fn verify_output(i: &VerifyInputs<'_>) -> Result<(Vec<String>, f64)> {
     }
     args.extend(["-i".to_owned(), name.clone()]);
     args.extend(strings(&["-t", "0", "-f", "null", "-"]));
-    run_capture(&i.tools.ffmpeg, &args, i.work)?;
+    run_capture(&i.tools.ffmpeg, &args, i.work, i.cancel)?;
     for a in &i.plan.attachments {
         let dumped = std::fs::read(dump_dir.join(&a.filename)).unwrap_or_default();
         let source = std::fs::read(i.work.join(&a.path)).map_err(io_err(&i.work.join(&a.path)))?;
@@ -112,7 +115,7 @@ pub fn verify_output(i: &VerifyInputs<'_>) -> Result<(Vec<String>, f64)> {
         "manifest rebuilt from ifo.zip + sector-map.json is identical".into(),
     );
 
-    let numbers = read_track_numbers(i.tools, i.work, i.file)?;
+    let numbers = read_track_numbers(i.tools, i.work, i.file, i.cancel)?;
     let video_ok = i
         .manifest
         .video
@@ -133,7 +136,7 @@ pub fn verify_output(i: &VerifyInputs<'_>) -> Result<(Vec<String>, f64)> {
         ),
     );
 
-    let keys = keyframes(&probe_packets(i.tools, i.work, &name, "v:0")?);
+    let keys = keyframes(&probe_packets(i.tools, i.work, &name, "v:0", i.cancel)?);
     let missing: Vec<&String> = i
         .manifest
         .timeline
@@ -151,7 +154,7 @@ pub fn verify_output(i: &VerifyInputs<'_>) -> Result<(Vec<String>, f64)> {
 
     let mut max_drift: f64 = 0.0;
     for (n, (tag, joins)) in i.joins.iter().enumerate() {
-        let packets = probe_packets(i.tools, i.work, &name, &format!("a:{n}"))?;
+        let packets = probe_packets(i.tools, i.work, &name, &format!("a:{n}"), i.cancel)?;
         for &(offset, disc_rel) in joins {
             let Some(first) = packets
                 .iter()

@@ -7,6 +7,7 @@ use crate::error::{Result, TranscodeError};
 use crate::ffmpeg_command::strings;
 use crate::ffmpeg_locator::FfmpegTools;
 use crate::ffmpeg_process::run_capture;
+use crate::job_events::CancelToken;
 
 /// One packet as ffprobe reports it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,12 +28,13 @@ pub struct Extent {
 }
 
 /// Lists the packets of stream `select` (`v:0`, `a:0`, ...) of `file`
-/// (relative to `cwd`).
+/// (relative to `cwd`). A cancelled pack stops the ffprobe run.
 pub fn probe_packets(
     tools: &FfmpegTools,
     cwd: &Path,
     file: &str,
     select: &str,
+    cancel: &CancelToken,
 ) -> Result<Vec<PacketTime>> {
     let args = strings(&[
         "-v",
@@ -45,7 +47,7 @@ pub fn probe_packets(
         "compact=p=0",
         file,
     ]);
-    let out = run_capture(&tools.ffprobe, &args, cwd)?;
+    let out = run_capture(&tools.ffprobe, &args, cwd, cancel)?;
     Ok(parse_packets(&String::from_utf8_lossy(&out)))
 }
 
@@ -90,7 +92,12 @@ pub fn extent(packets: &[PacketTime]) -> Option<Extent> {
 }
 
 /// `ffprobe -show_streams -show_format -show_chapters` as JSON.
-pub fn probe_json(tools: &FfmpegTools, cwd: &Path, file: &str) -> Result<serde_json::Value> {
+pub fn probe_json(
+    tools: &FfmpegTools,
+    cwd: &Path,
+    file: &str,
+    cancel: &CancelToken,
+) -> Result<serde_json::Value> {
     let args = strings(&[
         "-v",
         "error",
@@ -101,7 +108,7 @@ pub fn probe_json(tools: &FfmpegTools, cwd: &Path, file: &str) -> Result<serde_j
         "json",
         file,
     ]);
-    let out = run_capture(&tools.ffprobe, &args, cwd)?;
+    let out = run_capture(&tools.ffprobe, &args, cwd, cancel)?;
     serde_json::from_slice(&out).map_err(|e| TranscodeError::Probe {
         file: file.to_owned(),
         message: e.to_string(),

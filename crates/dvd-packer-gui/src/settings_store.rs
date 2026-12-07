@@ -19,7 +19,7 @@ const FILE_NAME: &str = "packer-gui.json";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GuiSettings {
-    /// ffmpeg binary or folder chosen by the user; `None` searches `PATH`.
+    /// ffmpeg binary or folder chosen by the user; `None` uses the included copy, then `PATH`.
     pub ffmpeg: Option<PathBuf>,
     /// Name of the preset the settings came from; `None` once edited.
     pub preset: Option<String>,

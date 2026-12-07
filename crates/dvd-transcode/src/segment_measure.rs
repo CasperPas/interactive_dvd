@@ -8,6 +8,7 @@ use dvd_parser::vob::ElementaryStream;
 use crate::error::{Result, TranscodeError};
 use crate::extract::SegmentRecord;
 use crate::ffmpeg_locator::FfmpegTools;
+use crate::job_events::CancelToken;
 use crate::segment_encoder::{EncodedAudio, EncodedSegment};
 use crate::timestamp_probe::{extent, keyframes, probe_json, probe_packets};
 
@@ -36,8 +37,9 @@ pub fn measure_segment(
     work: &Path,
     done: &mut EncodedSegment,
     files: &[(ElementaryStream, String)],
+    cancel: &CancelToken,
 ) -> Result<()> {
-    let packets = probe_packets(tools, work, &done.video_file, "v:0")?;
+    let packets = probe_packets(tools, work, &done.video_file, "v:0", cancel)?;
     let video = extent(&packets).ok_or_else(|| TranscodeError::Probe {
         file: done.video_file.clone(),
         message: "no video packets".into(),
@@ -47,11 +49,11 @@ pub fn measure_segment(
     done.keyframes = keyframes(&packets);
     done.audio.clear();
     for (stream, file) in files {
-        let packets = probe_packets(tools, work, file, "a:0")?;
+        let packets = probe_packets(tools, work, file, "a:0", cancel)?;
         let Some(span) = extent(&packets) else {
             continue; // the stream was listed but held no decodable packet
         };
-        let info = probe_json(tools, work, file)?;
+        let info = probe_json(tools, work, file, cancel)?;
         let s = &info["streams"][0];
         let text = |k: &str| s[k].as_str().unwrap_or_default().to_owned();
         done.audio.push(EncodedAudio {

@@ -17,8 +17,9 @@ pub fn unreadable_source(path: &Path, detail: &str) -> String {
 /// ffmpeg is missing or unusable.
 pub fn ffmpeg_problem(detail: &str) -> String {
     format!(
-        "ffmpeg is missing or cannot be used. Install ffmpeg 6 or newer and make sure it is \
-         on PATH, or choose ffmpeg (or its folder) with \"Choose ffmpeg…\".\nDetails: {detail}"
+        "ffmpeg is missing or cannot be used. Reinstall InterDVD to restore the included \
+         ffmpeg, install ffmpeg 6 or newer and make sure it is on PATH, or choose ffmpeg (or \
+         its folder) with \"Choose ffmpeg…\".\nDetails: {detail}"
     )
 }
 

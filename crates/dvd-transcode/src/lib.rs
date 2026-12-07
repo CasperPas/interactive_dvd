@@ -19,6 +19,7 @@
 //! vectors; no name taken from the disc is used as a file name.
 
 pub mod audio_track_plan;
+mod bundled_ffmpeg;
 pub mod chapters;
 pub mod encode_presets;
 pub mod encode_settings;
@@ -26,6 +27,7 @@ mod error;
 pub mod extract;
 pub mod ffmpeg_command;
 pub mod ffmpeg_locator;
+mod ffmpeg_path_search;
 pub mod ffmpeg_process;
 pub mod frame_geometry;
 pub mod ifo_archive;
@@ -47,6 +49,7 @@ pub mod source_fingerprint;
 pub mod structure_check;
 pub mod timeline_builder;
 pub mod timestamp_probe;
+pub mod tool_command;
 pub mod track_catalog;
 pub mod track_labels;
 pub mod track_options;
@@ -57,7 +60,7 @@ pub mod vobsub_pair;
 pub use encode_presets::{Preset, check_settings};
 pub use encode_settings::{AudioCodec, AudioSettings, Deinterlace, VideoCodec, VideoSettings};
 pub use error::{Result, TranscodeError};
-pub use ffmpeg_locator::FfmpegTools;
+pub use ffmpeg_locator::{FfmpegTools, ToolSource};
 pub use job::PackJob;
 pub use job_events::{CancelToken, EventSender, PackEvent, PackStage};
 pub use job_options::{PackOptions, PackSummary, default_work_dir};

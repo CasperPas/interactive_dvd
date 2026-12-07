@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use anyhow::Context;
 use dvd_transcode::extract::extract_work_dir;
-use dvd_transcode::{CancelToken, EventSender, TranscodeError};
+use dvd_transcode::{CancelToken, EventSender, FfmpegTools, TranscodeError};
 
 use super::event_printer::EventPrinter;
 
@@ -46,8 +46,19 @@ pub fn run(opts: &ExtractOptions<'_>) -> anyhow::Result<()> {
         other => other?,
     };
     if opts.probe {
+        let tools = FfmpegTools::locate(None)?;
+        // The probe runs ffprobe without a console, so Ctrl-C must reach it
+        // through the cancel token, not through the console.
+        let cancel = CancelToken::new();
+        let on_ctrl_c = cancel.clone();
+        ctrlc::set_handler(move || on_ctrl_c.cancel()).context("installing the Ctrl-C handler")?;
         let segments = opts.out.join("segments");
-        let outliers = super::extract_probe::probe_segments(&segments, &extraction.report.records)?;
+        let outliers = super::extract_probe::probe_segments(
+            &tools,
+            &segments,
+            &extraction.report.records,
+            &cancel,
+        )?;
         println!("ffprobe outliers: {outliers}");
     }
     println!(

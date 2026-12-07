@@ -112,7 +112,7 @@ fn corpus_pack_resumes_after_cancel_and_rebuilds() {
 
     let dump = base.join("dump");
     std::fs::create_dir_all(&dump).expect("dump dir");
-    let status = std::process::Command::new(&tools.ffmpeg)
+    let status = dvd_transcode::tool_command::tool_command(&tools.ffmpeg)
         .current_dir(&dump)
         .args(["-v", "error", "-y", "-dump_attachment:t", "", "-i"])
         .arg(&summary.output)

@@ -13,7 +13,7 @@ use dvd_packer_gui::settings_store::GuiSettings;
 use dvd_packer_gui::structure_tree::SkipTarget;
 use dvd_packer_gui::user_messages::pack_failure;
 use dvd_packer_gui::worker::WorkerMessage;
-use dvd_transcode::{FfmpegTools, PackSummary, Preset, TranscodeError, VideoCodec};
+use dvd_transcode::{FfmpegTools, PackSummary, Preset, ToolSource, TranscodeError, VideoCodec};
 
 /// Tools that list software encoders only (no process is run for them).
 fn software_tools() -> Box<ToolsInfo> {
@@ -24,6 +24,7 @@ fn software_tools() -> Box<ToolsInfo> {
         encoders: ["libsvtav1", "libx265", "flac", "aac"]
             .map(str::to_owned)
             .into(),
+        source: ToolSource::System,
     };
     let presets = Preset::ALL
         .into_iter()

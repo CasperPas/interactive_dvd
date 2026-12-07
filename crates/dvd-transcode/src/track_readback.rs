@@ -8,6 +8,7 @@ use std::path::Path;
 
 use crate::error::{Result, TranscodeError};
 use crate::ffmpeg_locator::FfmpegTools;
+use crate::job_events::CancelToken;
 use crate::matroska_tracks::read_tracks;
 use crate::timestamp_probe::probe_json;
 
@@ -22,13 +23,18 @@ pub struct TrackNumbers {
 }
 
 /// Reads the track numbers of `file` (absolute, or relative to `cwd`).
-pub fn read_track_numbers(tools: &FfmpegTools, cwd: &Path, file: &Path) -> Result<TrackNumbers> {
+pub fn read_track_numbers(
+    tools: &FfmpegTools,
+    cwd: &Path,
+    file: &Path,
+    cancel: &CancelToken,
+) -> Result<TrackNumbers> {
     let name = file.display().to_string();
     let bad = |message: String| TranscodeError::Probe {
         file: name.clone(),
         message,
     };
-    let info = probe_json(tools, cwd, &name)?;
+    let info = probe_json(tools, cwd, &name, cancel)?;
     let entries = read_tracks(&cwd.join(file))?;
     let streams = info["streams"].as_array().cloned().unwrap_or_default();
     let mut numbers = TrackNumbers {

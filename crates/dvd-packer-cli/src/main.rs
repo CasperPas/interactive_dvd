@@ -32,7 +32,7 @@ enum Command {
         /// Work directory to fill.
         #[arg(long, default_value = "work")]
         out: PathBuf,
-        /// Check every segment with ffprobe (needs ffprobe on PATH).
+        /// Check every segment with ffprobe (the bundled one, else PATH).
         #[arg(long)]
         probe: bool,
     },

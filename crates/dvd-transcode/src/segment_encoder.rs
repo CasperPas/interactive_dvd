@@ -181,7 +181,7 @@ pub fn encode_segment(
         .zip(&audio)
         .map(|(s, a)| (s.0, a.file.clone()))
         .collect();
-    measure_segment(tools, work, &mut done, &files)?;
+    measure_segment(tools, work, &mut done, &files, cancel)?;
     if let Some((key, t)) = done
         .cells
         .iter()

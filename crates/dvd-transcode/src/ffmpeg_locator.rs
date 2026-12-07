@@ -1,11 +1,18 @@
 //! Finding ffmpeg and ffprobe and checking what they can do: version,
 //! encoders, and the demuxers/muxers the pipeline relies on.
+//!
+//! Lookup order: the copy the user chose, then the copy bundled beside the
+//! program, then `PATH`. A chosen or bundled copy that cannot start is an
+//! error; the lookup never falls back to another copy.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
+use crate::bundled_ffmpeg::{current_program_dir, find_bundled_folder};
 use crate::error::{Result, TranscodeError};
+use crate::ffmpeg_path_search::{find_tool_folder, search_dirs};
+use crate::tool_command::tool_command;
 
 /// Oldest release whose CLI has every option used here (`-fps_mode`).
 const MIN_MAJOR_VERSION: u32 = 6;
@@ -14,6 +21,17 @@ const MIN_SNAPSHOT_YEAR: u32 = 2023;
 /// Formats the pipeline cannot work without.
 const NEEDED_DEMUXERS: [&str; 4] = ["concat", "mpeg", "matroska", "vobsub"];
 const NEEDED_MUXERS: [&str; 2] = ["matroska", "ffmetadata"];
+
+/// Where the located tools came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolSource {
+    /// Named by the user: a program or a folder.
+    Chosen,
+    /// Shipped beside the running program.
+    Bundled,
+    /// Found on `PATH` (or in Homebrew's folders on macOS).
+    System,
+}
 
 /// A usable ffmpeg/ffprobe pair.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,24 +42,25 @@ pub struct FfmpegTools {
     pub version: String,
     /// Encoder names listed by `ffmpeg -encoders`.
     pub encoders: BTreeSet<String>,
+    /// Which lookup step found the pair.
+    pub source: ToolSource,
 }
 
 impl FfmpegTools {
-    /// Finds the tools in `dir_or_file` (the ffmpeg binary or its folder),
-    /// or on `PATH` when `None`, and checks version and formats.
+    /// Finds the tools in `dir_or_file` (the ffmpeg binary or its folder)
+    /// when given; otherwise in the bundled folder, then on `PATH`. Checks
+    /// version and formats.
     pub fn locate(dir_or_file: Option<&Path>) -> Result<Self> {
-        let exe = |name: &str| format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        let (ffmpeg, ffprobe) = match dir_or_file {
-            Some(p) if p.is_dir() => (p.join(exe("ffmpeg")), p.join(exe("ffprobe"))),
-            Some(p) => {
-                let dir = p.parent().unwrap_or(Path::new("."));
-                (p.to_path_buf(), dir.join(exe("ffprobe")))
-            }
-            None => {
-                let dir = find_tool_folder(&exe("ffmpeg"), &exe("ffprobe"), &search_dirs())?;
-                (dir.join(exe("ffmpeg")), dir.join(exe("ffprobe")))
-            }
-        };
+        let bundled = current_program_dir()
+            .and_then(|dir| find_bundled_folder(&dir, std::env::consts::OS, &exe("ffmpeg")));
+        let (ffmpeg, ffprobe, source) = choose_tools(dir_or_file, bundled, || {
+            find_tool_folder(&exe("ffmpeg"), &exe("ffprobe"), &search_dirs())
+        })?;
+        Self::inspect(ffmpeg, ffprobe, source)
+    }
+
+    /// Runs the tools to read their version, encoders and formats.
+    fn inspect(ffmpeg: PathBuf, ffprobe: PathBuf, source: ToolSource) -> Result<Self> {
         let version_text = run_text(&ffmpeg, &["-hide_banner", "-version"])?;
         let version = parse_version(&version_text).ok_or_else(|| {
             TranscodeError::Tools(format!("cannot read the version of {}", ffmpeg.display()))
@@ -78,6 +97,7 @@ impl FfmpegTools {
             ffprobe,
             version,
             encoders,
+            source,
         })
     }
 
@@ -94,7 +114,7 @@ impl FfmpegTools {
         // The probe must use the same quality flag as a real encode: ffmpeg on
         // Intel Macs rejects VideoToolbox with `-q:v`, so a probe without the
         // flag would pass where the real encode fails.
-        let mut probe = Command::new(&self.ffmpeg);
+        let mut probe = tool_command(&self.ffmpeg);
         probe
             .args(["-v", "error", "-f", "lavfi", "-i", "color=s=320x240:d=0.2"])
             .args(["-frames:v", "1", "-c:v", encoder]);
@@ -110,6 +130,43 @@ impl FfmpegTools {
             .status()
             .is_ok_and(|s| s.success())
     }
+}
+
+/// `name` with the platform's executable suffix.
+fn exe(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+/// The ffmpeg and ffprobe paths and where they come from: the explicit
+/// choice, else the bundled folder, else the system search. `system` runs
+/// only when the first two give nothing.
+fn choose_tools(
+    explicit: Option<&Path>,
+    bundled: Option<PathBuf>,
+    system: impl FnOnce() -> Result<PathBuf>,
+) -> Result<(PathBuf, PathBuf, ToolSource)> {
+    if let Some(p) = explicit {
+        let (ffmpeg, ffprobe) = if p.is_dir() {
+            (p.join(exe("ffmpeg")), p.join(exe("ffprobe")))
+        } else {
+            let dir = p.parent().unwrap_or(Path::new("."));
+            (p.to_path_buf(), dir.join(exe("ffprobe")))
+        };
+        return Ok((ffmpeg, ffprobe, ToolSource::Chosen));
+    }
+    if let Some(dir) = bundled {
+        return Ok((
+            dir.join(exe("ffmpeg")),
+            dir.join(exe("ffprobe")),
+            ToolSource::Bundled,
+        ));
+    }
+    let dir = system()?;
+    Ok((
+        dir.join(exe("ffmpeg")),
+        dir.join(exe("ffprobe")),
+        ToolSource::System,
+    ))
 }
 
 /// True for encoders that need a GPU or other device.
@@ -128,49 +185,8 @@ pub fn is_hardware_encoder(name: &str) -> bool {
     .any(|s| name.ends_with(s))
 }
 
-/// Folders searched after `PATH`. A Finder-started app gets only the system
-/// folders in `PATH`, so Homebrew's folders are tried on macOS as well.
-const MACOS_EXTRA_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
-
-/// The folders to search: every `PATH` entry, then the macOS fallbacks.
-fn search_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-        .iter()
-        .flat_map(std::env::split_paths)
-        .collect();
-    if cfg!(target_os = "macos") {
-        dirs.extend(MACOS_EXTRA_DIRS.iter().map(PathBuf::from));
-    }
-    dirs
-}
-
-/// The first folder in `dirs` holding both `ffmpeg_exe` and `ffprobe_exe`.
-/// The two must come from the same folder, so a folder with only one of
-/// them is skipped.
-fn find_tool_folder(ffmpeg_exe: &str, ffprobe_exe: &str, dirs: &[PathBuf]) -> Result<PathBuf> {
-    dirs.iter()
-        .find(|dir| dir.join(ffmpeg_exe).is_file() && dir.join(ffprobe_exe).is_file())
-        .cloned()
-        .ok_or_else(|| TranscodeError::Tools(not_found_message(ffmpeg_exe, ffprobe_exe)))
-}
-
-/// Text for the case where no folder holds both tools.
-fn not_found_message(ffmpeg_exe: &str, ffprobe_exe: &str) -> String {
-    if cfg!(target_os = "macos") {
-        format!(
-            "{ffmpeg_exe} and {ffprobe_exe} not found together on PATH or in Homebrew's folders; \
-             install ffmpeg with `brew install ffmpeg` or give its location with --ffmpeg"
-        )
-    } else {
-        format!(
-            "{ffmpeg_exe} and {ffprobe_exe} not found together on PATH; \
-             install ffmpeg or give its location with --ffmpeg"
-        )
-    }
-}
-
 fn run_text(program: &Path, args: &[&str]) -> Result<String> {
-    let out = Command::new(program)
+    let out = tool_command(program)
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -230,50 +246,71 @@ pub fn parse_format_list(text: &str) -> BTreeSet<String> {
 mod tests {
     use super::*;
 
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("idvd-locator-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn no_system_search() -> Result<PathBuf> {
+        panic!("the system search must not run when a copy is chosen or bundled")
     }
 
     #[test]
-    fn finds_the_first_folder_holding_both_tools() {
-        let empty = temp_dir("empty");
-        let both = temp_dir("both");
-        std::fs::write(both.join("ffmpeg"), b"").unwrap();
-        std::fs::write(both.join("ffprobe"), b"").unwrap();
-        let found = find_tool_folder("ffmpeg", "ffprobe", &[empty.clone(), both.clone()]);
-        assert_eq!(found.unwrap(), both);
+    fn a_chosen_program_wins_over_the_bundled_copy() {
+        let chosen = Path::new("no-such-folder/my-ffmpeg");
+        let (ffmpeg, ffprobe, source) = choose_tools(
+            Some(chosen),
+            Some(PathBuf::from("bundle")),
+            no_system_search,
+        )
+        .unwrap();
+        assert_eq!(ffmpeg, chosen);
+        assert_eq!(ffprobe, Path::new("no-such-folder").join(exe("ffprobe")));
+        assert_eq!(source, ToolSource::Chosen);
     }
 
     #[test]
-    fn skips_a_folder_holding_only_one_tool() {
-        let only_ffmpeg = temp_dir("only-ffmpeg");
-        let only_ffprobe = temp_dir("only-ffprobe");
-        let both = temp_dir("both-split");
-        std::fs::write(only_ffmpeg.join("ffmpeg"), b"").unwrap();
-        std::fs::write(only_ffprobe.join("ffprobe"), b"").unwrap();
-        std::fs::write(both.join("ffmpeg"), b"").unwrap();
-        std::fs::write(both.join("ffprobe"), b"").unwrap();
-        let dirs = [only_ffmpeg, only_ffprobe, both.clone()];
-        assert_eq!(find_tool_folder("ffmpeg", "ffprobe", &dirs).unwrap(), both);
+    fn the_bundled_copy_wins_over_the_system_search() {
+        let (ffmpeg, ffprobe, source) =
+            choose_tools(None, Some(PathBuf::from("bundle")), no_system_search).unwrap();
+        assert_eq!(ffmpeg, Path::new("bundle").join(exe("ffmpeg")));
+        assert_eq!(ffprobe, Path::new("bundle").join(exe("ffprobe")));
+        assert_eq!(source, ToolSource::Bundled);
     }
 
     #[test]
-    fn reports_not_found_when_no_folder_holds_both() {
-        let one = temp_dir("lonely");
-        std::fs::write(one.join("ffmpeg"), b"").unwrap();
-        let err = find_tool_folder("ffmpeg", "ffprobe", &[one]).unwrap_err();
-        assert!(err.to_string().contains("ffprobe not found together"));
+    fn the_system_search_runs_only_without_a_bundled_copy() {
+        let (ffmpeg, _, source) =
+            choose_tools(None, None, || Ok(PathBuf::from("/usr/bin"))).unwrap();
+        assert_eq!(ffmpeg, Path::new("/usr/bin").join(exe("ffmpeg")));
+        assert_eq!(source, ToolSource::System);
     }
 
     #[test]
-    fn search_dirs_put_path_before_homebrew_folders() {
-        let dirs = search_dirs();
-        if cfg!(target_os = "macos") {
-            assert_eq!(dirs.last().unwrap(), &PathBuf::from("/opt/local/bin"));
-            assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
-        }
+    fn a_missing_system_copy_is_an_error() {
+        let err = choose_tools(None, None, || {
+            Err(TranscodeError::Tools("not found".into()))
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("not found"));
+    }
+
+    #[test]
+    fn a_bundled_copy_that_cannot_start_is_named_in_the_error() {
+        let broken =
+            std::env::temp_dir().join(format!("idvd-no-such-bundle-{}/ffmpeg", std::process::id()));
+        let err = FfmpegTools::inspect(
+            broken.clone(),
+            broken.with_file_name("ffprobe"),
+            ToolSource::Bundled,
+        )
+        .unwrap_err();
+        assert!(
+            err.to_string().contains(&broken.display().to_string()),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn parse_codec_list_reads_names_after_the_separator() {
+        let text =
+            "Encoders:\n V..... = Video\n ------\n V....D libx265   x265\n A....D aac  AAC\n";
+        let names = parse_codec_list(text);
+        assert!(names.contains("libx265") && names.contains("aac"));
     }
 }

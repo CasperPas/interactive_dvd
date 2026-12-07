@@ -24,7 +24,7 @@ pub struct PackArgs {
     /// for another disc is refused.
     #[arg(long)]
     pub work: Option<PathBuf>,
-    /// ffmpeg binary or its folder (default: search PATH).
+    /// ffmpeg binary or its folder (default: the bundled copy, then PATH).
     #[arg(long)]
     pub ffmpeg: Option<PathBuf>,
     /// List the presets usable with the detected ffmpeg and exit.
