@@ -1,0 +1,88 @@
+FFmpeg in this package: source, versions and replacement
+========================================================
+
+What is in the package
+----------------------
+ffmpeg and ffprobe (the programs) and the shared libraries they load (libav*, libsw*), built from
+FFmpeg 9.1. InterDVD starts ffmpeg as a separate program and does not link FFmpeg. FFmpeg is
+licensed under the GNU Lesser General Public License version 2.1 or later. The text is
+ffmpeg/COPYING.LGPLv2.1 beside this file.
+
+This build was configured without --enable-gpl, --enable-nonfree or --enable-version3. Its
+configuration (the output of `ffmpeg -buildconf` for this package) is at the end of this file.
+
+Corresponding source
+--------------------
+The source archive is ffmpeg-sources-9.1.tar.xz, published beside the packages. It holds the
+pinned source archives below (of AMF only the headers), the licence texts, the build scripts and SHA256SUMS (SHA-256 of every
+file in the archive). Extract it with `tar -xJf ffmpeg-sources-9.1.tar.xz`, then run
+`sha256sum -c SHA256SUMS` in the extracted folder.
+
+The build is tools/make-lgpl-ffmpeg.sh in the InterDVD repository (win64, native and
+source-archive modes). The checks it and the package scripts run are in tools/check-lgpl-ffmpeg.sh.
+
+Pinned sources (tools/ffmpeg-pins.sh; each archive is checked against its SHA-256 before use)
+-----------------------------------------------------------------------------------------
+FFmpeg 9.1            https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+                      SHA-256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+                      Release signature: key FCF986EA15E6E293A5644F10B4322F04D67658D8, checked.
+                      Signature files: ffmpeg-9.1.tar.xz.asc SHA-256
+                      8c0bf6017492434e11766c6cc841b30e4a6b31e896eaf813de0acd05757fd50e; key ffmpeg-devel.asc
+                      SHA-256 397b3becedcd5a98769967ff1ff8501ddc89f8368b8f766e4701377d7dbaabe5;
+                      ffmpeg-9.1.tar.xz.pq.asc SHA-256 0929980a0a39e43165a8f64dd2c7944f9bdb8f0c358647b3a159d7d7c8ab7b18
+                      (hashed, not verified by the scripts).
+SVT-AV1 4.3.0         https://gitlab.com/AOMediaCodec/SVT-AV1 (v4.3.0 archive)
+                      SHA-256 95ce8fc2381ba707e65ac8b9b2e165915bfbe9cd4d2f7b0f58d64ce31bd98f6d
+libvpx 1.17.0         https://github.com/webmproject/libvpx (v1.17.0 archive)
+                      SHA-256 1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a
+libopus 1.6.1         https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz
+                      SHA-256 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+nv-codec-headers      https://github.com/FFmpeg/nv-codec-headers (n13.1.15.0 archive)
+13.1.15.0             SHA-256 2255bc74d038b95aa4be30f5f66322c2176acbdb90ada1851db6993536fbeaf7
+AMF headers 1.5.3     https://github.com/GPUOpen-LibrariesAndSDKs/AMF (v1.5.3 archive; only its
+                      public/include headers are compiled, and they are listed in the source archive)
+                      SHA-256 eb7d7d14c239117478f229cf174dc359fa2ba1e0817a7cb16277cc5251709f0f
+dav1d 1.5.5           https://github.com/videolan/dav1d (tag 1.5.5 archive; the VideoLAN project)
+                      SHA-256 76ad07ab121d68407b64a6f50f540c90ca0b066d178bdc9adbea14acf4ce25a9
+libvpl 2.17.0         https://github.com/intel/libvpl (v2.17.0 archive)
+                      SHA-256 4de3e2faf1e8307fb282e4a43f443191810f6a6b0a484fffa7995ba1c814c6ec
+Windows toolchain     mingw-w64 GCC 14 (posix threads), from Debian trixie. Builder image digest
+                      sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0, apt snapshot 20261201T000000Z.
+
+Licences of the libraries (folders beside this file)
+----------------------------------------------------
+ffmpeg/               COPYING.LGPLv2.1 (LGPL 2.1), LICENSE.md (FFmpeg's licence summary)
+svt-av1/              LICENSE.md (BSD-3-Clause-Clear) and PATENTS.md (the AOM patent licence)
+libvpx/               LICENSE (BSD-3-Clause) and PATENTS
+libopus/              COPYING (BSD-3-Clause)
+dav1d/                COPYING (BSD-2-Clause)
+libvpl/               LICENSE (MIT)
+nv-codec-headers/     NOTICE.txt (MIT; the headers carry the notice)
+amf/                  LICENSE.txt (MIT)
+gcc-runtime/          Windows packages only. The GCC runtime (libgcc, libstdc++) and winpthreads
+                      are linked statically into the Windows programs and DLLs:
+                      GCC-RUNTIME-EXCEPTION.txt (GCC Runtime Library Exception 3.1, from
+                      gcc-mirror/gcc tag releases/gcc-14.2.0, SHA-256
+                      9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74),
+                      GPL-3.0.txt (the licence the GCC runtime is under, with that exception) and
+                      winpthreads-COPYING.txt (mingw-w64 v12.0.0 winpthreads licence, SHA-256
+                      63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177).
+
+How to replace FFmpeg
+---------------------
+InterDVD looks for ffmpeg in this order: the program you chose in the packer window or on the
+command line (--ffmpeg), then the copy in this package, then ffmpeg on the PATH.
+
+- Use your own ffmpeg: in the packer window choose "Choose ffmpeg..." (a file or a folder that
+  holds ffmpeg and ffprobe), or pass --ffmpeg to dvd-packer-cli. "Use included ffmpeg" goes back
+  to the copy in this package.
+- Replace the libraries: put another FFmpeg build with the same shared library versions in the
+  bundled folder (Windows: the `ffmpeg` folder beside the programs; macOS: Contents/Helpers/ffmpeg
+  in InterDVD Packer.app and Command line/ffmpeg; Linux: usr/lib/interdvd/ffmpeg inside the
+  AppImage, which can be extracted with `--appimage-extract`). The packer uses a folder only if
+  it holds the ffmpeg program.
+- Any FFmpeg build you use must have the demuxers, muxers and encoders the packer needs; the
+  packer lists the ones it finds in its Video tab.
+
+Configuration of this package (ffmpeg -buildconf)
+--------------------------------------------------

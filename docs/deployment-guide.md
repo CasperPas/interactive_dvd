@@ -5,14 +5,22 @@ network access; deployment means producing the packages and publishing them as r
 
 | OS | Package | Status |
 |---|---|---|
-| Windows x86_64 | `InterDVD-<version>-windows-x86_64.zip` (portable), `.msi` (per-user install) | Made and run on Windows 11 |
-| macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1. Intel and universal builds are scripted, not run |
-| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Built on Ubuntu 22.04 and run in containers (Debian 13 X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering); not run on a physical Linux desktop. Published labelled unverified |
+| Windows x86_64 | `InterDVD-<version>-windows-x86_64.zip` (portable), `.msi` (per-user install) | Version 0.2.0 with FFmpeg: the `.zip` and the extracted `.msi` packed a disc with SVT-AV1 and HEVC NVENC on Windows 11 with `PATH` reduced to `System32`. Installing the `.msi` over 0.1.0 is not yet tested |
+| macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1, before FFmpeg was bundled. The FFmpeg build and the Intel and universal builds are scripted, not run |
+| Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Built on Ubuntu 22.04 and run in containers before FFmpeg was bundled (Debian 13 X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering). The build with FFmpeg has not run; not run on a physical Linux desktop. Published labelled unverified |
 
 Every package contains `dvd-player`, `dvd-packer-gui`, `dvd-packer-cli`, an LGPL libmpv as a separate
 shared library, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.html` and a libmpv licence folder (`LGPL-2.1.txt`,
 `LGPL-3.0.txt`, `GPL-3.0.txt`, `SOURCE.txt`). The macOS apps also carry this `Licences` folder inside
-`Contents/Resources`. No package contains ffmpeg; the scripts stop if one does.
+`Contents/Resources`.
+
+Every package also contains FFmpeg 9.1 (LGPL 2.1 or later) as a replaceable program beside the packer:
+`ffmpeg/` on Windows, `Contents/Helpers/ffmpeg` and `Command line/ffmpeg` on macOS, and
+`usr/lib/interdvd/ffmpeg` in the AppImage. Its notices are in `licenses/ffmpeg/` (macOS: `Licences/ffmpeg/`;
+AppImage: `usr/share/doc/interdvd/ffmpeg/`): the LGPL 2.1 text, the licence of each codec library, and
+`SOURCE.txt` (sources with versions and SHA-256, the configuration of the programs from `ffmpeg -buildconf`,
+and how to replace them). The corresponding source, `ffmpeg-sources-<version>.tar.xz`, is published beside
+the packages. The scripts stop if an FFmpeg program sits anywhere else in a package.
 
 ## Licence gate
 
@@ -52,14 +60,33 @@ cargo about generate --config packaging/third-party-notices/about.toml --workspa
 The libmpv `SOURCE.txt` in each package (`packaging/windows/LIBMPV-SOURCE.txt`,
 `packaging/LIBMPV-SOURCE-unix.txt`) names the exact sources and how to replace the library. Keep it in
 step when a pin changes. Releases only point to the upstream libmpv and FFmpeg sources this way; they do
-not mirror them.
+not mirror them. The FFmpeg program bundle is the exception: its source archive is published with the packages.
+
+## FFmpeg program bundle per OS
+
+`tools/ffmpeg-pins.sh` pins FFmpeg 9.1 and every codec library by version and SHA-256.
+`tools/make-lgpl-ffmpeg.sh TARGET PREFIX` builds it without `--enable-gpl`, `--enable-nonfree` or
+`--enable-version3`; `TARGET` is `win64` or `native`. `tools/make-lgpl-ffmpeg.sh source-archive OUT.tar.xz`
+writes the source archive (every pinned archive except AMF, whose MIT headers are kept as `amf-include/`;
+`SHA256SUMS` lists every file). The archive is rebuilt from the pins by the release workflow.
+
+| OS | Build | Check |
+|---|---|---|
+| Windows | `tools/make-lgpl-ffmpeg.sh win64 PREFIX` on a Linux host with Docker (the release workflow's `ffmpeg-win64` job, in a pinned Debian builder image). Then `pwsh tools/fetch-ffmpeg.ps1 -From PREFIX` copies the bundle to `third_party/ffmpeg/`, checking each listed file against `tools/ffmpeg-windows-bundle.sha256` | `make-windows-packages.ps1` runs `tools/check-lgpl-ffmpeg.sh --platform win64 third_party/ffmpeg/bin` first: `-buildconf`, `-L`, the parts the packer needs, a test encode per encoder. The DLL import check needs `objdump`; where it is absent (Windows hosts) the check prints a skip line and does not fail |
+| macOS | `tools/make-lgpl-ffmpeg.sh native PREFIX` on the Mac (Homebrew: cmake, ninja, nasm, pkg-config, gnupg, meson, libass, dav1d) | The script checks the bundle (`--platform macos`) after the build |
+| Linux | `tools/make-lgpl-ffmpeg.sh native PREFIX` on a Linux host with Docker (in the AppImage job) | The script checks the bundle (`--platform linux`); the AppImage script checks that the programs load only the bundle and the system |
+
+Checking a bundle by hand: `bash tools/check-lgpl-ffmpeg.sh --platform <win64|linux|macos> <PREFIX>/bin`
+(`bash`, Git Bash on Windows); the last line is `PASS` or `FAILED`.
 
 ## Windows
 
-Needs Rust (MSVC toolchain), 7-Zip, cargo-about and, for the `.msi`, the WiX Toolset 5 .NET tool:
+Needs Rust (MSVC toolchain), Git for Windows (its bash runs the FFmpeg check), cargo-about and, for the
+`.msi`, the WiX Toolset 5 .NET tool. The FFmpeg bundle comes from a folder built by the win64 build above:
 
 ```powershell
 pwsh tools/fetch-libmpv.ps1
+pwsh tools/fetch-ffmpeg.ps1 -From <folder of the win64 bundle>
 cargo install cargo-about --locked --features cli
 dotnet tool install --global wix --version 5.0.2
 pwsh packaging/windows/make-windows-packages.ps1            # -OutDir dist -SkipMsi -SkipCompile
@@ -79,21 +106,25 @@ message box and still writes its log to stderr when that is redirected.
 Build on the Mac itself (Xcode command line tools, Rust, Homebrew):
 
 ```sh
-brew install meson ninja nasm pkg-config libass dav1d ffmpeg bash && python3 -m pip install jinja2
+brew install cmake ninja nasm pkg-config gnupg meson libass dav1d bash && python3 -m pip install jinja2
 tools/make-lgpl-libmpv.sh "$HOME/libmpv"                          # LGPL libmpv, -Dgpl=false
-packaging/macos/make-macos-dmg.sh slice "$HOME/libmpv" dist/slice-$(uname -m)
+tools/make-lgpl-ffmpeg.sh native "$HOME/idvd-ffmpeg"              # FFmpeg 9.1 program bundle
+packaging/macos/make-macos-dmg.sh slice "$HOME/libmpv" "$HOME/idvd-ffmpeg" dist/slice-$(uname -m)
 packaging/macos/make-macos-dmg.sh single dist/slice-arm64 dist    # Apple Silicon .dmg
 ```
 
-`brew install ffmpeg` is for running the packer, not for the package (no ffmpeg is bundled). `dav1d`
-is needed by the libmpv build (its AV1 decoder). Run the scripts with Homebrew's `bash`
-(`bash packaging/macos/make-macos-dmg.sh ...`). `slice` collects libmpv and every non-system library it needs (rewritten to
-`@rpath`) and copies the licence texts into `licences/`; `single` lays out one slice as `InterDVD Player.app` (libmpv in `Contents/Frameworks`),
-`InterDVD Packer.app` and `Command line/dvd-packer-cli`, signs ad hoc and writes the `.dmg` with
-`hdiutil`. The Intel slice (`slice` on an Intel Mac) and the `merge` command that joins both slices
-into a universal `.dmg` are scripted but have not run. The apps are not notarised: macOS blocks the first
-start; users open them through System Settings > Privacy & Security > Open Anyway. Developer ID signing
-and notarisation are open (see the plan backlog).
+Run the scripts with Homebrew's `bash` (`bash packaging/macos/make-macos-dmg.sh ...`). `dav1d` is
+needed by the libmpv build (its AV1 decoder); the FFmpeg bundle builds its own. `brew install ffmpeg` is
+not needed for the package. Before testing a package, unlink Homebrew's ffmpeg (`brew unlink ffmpeg`, then
+`brew link ffmpeg` afterwards) so that the bundled copy is the one found.
+`slice` collects libmpv and every non-system library it needs (rewritten to `@rpath`), copies the licence
+texts into `licences/`, and copies the FFmpeg programs and libraries into `ffmpeg/`. `single` lays out one
+slice as `InterDVD Player.app` (libmpv in `Contents/Frameworks`), `InterDVD Packer.app` (FFmpeg in
+`Contents/Helpers/ffmpeg`) and `Command line/dvd-packer-cli` (FFmpeg in `Command line/ffmpeg`), signs ad
+hoc inside out and writes the `.dmg` with `hdiutil`. The Intel slice (`slice` on an Intel Mac) and the
+`merge` command that joins both slices into a universal `.dmg` are scripted but have not run. The apps are
+not notarised: macOS blocks the first start; users open them through System Settings > Privacy & Security >
+Open Anyway. Developer ID signing and notarisation are open (see the plan backlog).
 
 ## Linux (.AppImage)
 
@@ -102,32 +133,37 @@ sudo apt-get install ninja-build nasm pkg-config python3-jinja2 libass-dev libda
   libasound2-dev libgl-dev libx11-dev libxrandr-dev libxkbcommon-dev libwayland-dev libgtk-3-dev zlib1g-dev
 python3 -m pip install --user meson==1.7.2    # Ubuntu 22.04's meson (0.61) is too old for mpv
 tools/make-lgpl-libmpv.sh "$HOME/libmpv"
-APPIMAGE_EXTRACT_AND_RUN=1 packaging/linux/make-linux-appimage.sh "$HOME/libmpv" dist
+tools/make-lgpl-ffmpeg.sh native "$HOME/idvd-ffmpeg"      # needs Docker
+APPIMAGE_EXTRACT_AND_RUN=1 packaging/linux/make-linux-appimage.sh "$HOME/libmpv" "$HOME/idvd-ffmpeg" dist
 ```
 
 linuxdeploy (pinned release, SHA-256 checked) collects the libraries a desktop may lack. Build on the
 oldest distribution to support (the workflow uses Ubuntu 22.04). Without FUSE set
 `APPIMAGE_EXTRACT_AND_RUN=1`. The script fails if a bundled distribution library has no copyright
 file; those files, and the licence texts they cite, are in `usr/share/doc/interdvd/bundled-libraries`
-inside the AppImage.
+inside the AppImage. The FFmpeg bundle is copied to `usr/lib/interdvd/ffmpeg` (its own folder, so it is
+not mixed with libmpv's FFmpeg in `usr/lib`); the symbolic links of its libraries are kept.
 
-Status: the x86_64 AppImage was built in an Ubuntu 22.04 container and run in containers (Debian 13
-X11 and Wayland with sway, Ubuntu 22.04 and 24.04, software rendering). Not yet run on a physical
-Linux desktop; FUSE mounting and hardware decoding are untested.
+Status: the AppImage without FFmpeg was built in an Ubuntu 22.04 container and run in containers (Debian 13
+X11 and Wayland with sway, Ubuntu 22.04 and 24.04, software rendering). The build with FFmpeg has not run.
+Not run on a physical Linux desktop; FUSE mounting and hardware decoding are untested.
 
 ## Release workflow
 
-`.github/workflows/release.yml` runs on a `v*` tag or by hand: licence gate, then the Windows job
-(`fetch-libmpv.ps1`, `make-windows-packages.ps1`), the macOS slice jobs (arm64 on `macos-15`, x86_64 on
-`macos-15-intel`) and merge job, and the Linux job; on a tag it drafts a GitHub release with all files,
-the notes marking macOS and Linux unverified. A person publishes the draft after trying the packages.
-The workflow was checked with actionlint and shellcheck; it has not run yet on GitHub.
+`.github/workflows/release.yml` runs on a `v*` tag or by hand. The jobs: licence gate; `ffmpeg-win64`
+(builds the Windows FFmpeg bundle in the builder image, cached on the pins' hash) and `source` (the source
+archive); the Windows job (`fetch-libmpv.ps1`, `fetch-ffmpeg.ps1`, `make-windows-packages.ps1`); the macOS
+slice jobs (arm64 on `macos-15`, x86_64 on `macos-15-intel`, each building FFmpeg natively) and the merge
+job; and the Linux job (builds FFmpeg, then the AppImage). On a tag it drafts a GitHub release with all
+files, the notes marking macOS and Linux unverified. A person publishes the draft after trying the packages.
+The workflow was checked with actionlint; it has not run yet on GitHub.
 
 ## Before publishing
 
 1. `cargo deny check licenses`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`.
 2. Trace parity (`tools/trace-diff.py`, dev only) and the player's live traces equal the CLI traces.
 3. Unpack the `.zip` (or extract the `.msi`) into an empty folder and: play a packed file with menus, play a
-   plain file, open a disc in the packer window, `dvd-packer-cli inspect` a disc.
-4. On a clean machine or VM (no Rust, no ffmpeg): the packer explains how to get ffmpeg; the player starts
+   plain file, open a disc in the packer window, `dvd-packer-cli inspect` a disc, and pack a disc with the
+   packer's bundled ffmpeg while `PATH` holds no ffmpeg.
+4. On a clean machine or VM (no Rust, no ffmpeg): the packer uses the bundled ffmpeg; the player starts
    from the package alone.

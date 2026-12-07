@@ -49,7 +49,7 @@ check_libraries() {
         echo "skip: library check (--skip-library-check)"
         return 0
     fi
-    local libs_ok=1 f line path dll lower objdump_cmd
+    local libs_ok=1 f line path dll lower objdump_cmd skip_dll_check=0
     case "$platform" in
         linux)
             local bundle_lib
@@ -83,8 +83,10 @@ check_libraries() {
         win64)
             objdump_cmd=$(command -v x86_64-w64-mingw32-objdump || command -v objdump || true)
             if [ -z "$objdump_cmd" ]; then
-                echo "  no objdump for the DLL import check"
-                libs_ok=0
+                # Not a failure: Windows hosts have no objdump. The DLL import check still runs
+                # wherever objdump exists (the builder image has it), and the packages say so.
+                echo "skip: DLL import check (no objdump on this host; the builder image runs it)"
+                skip_dll_check=1
             else
                 for f in "$bin"/*.exe "$bin"/*.dll; do
                     [ -e "$f" ] || continue
@@ -105,6 +107,7 @@ check_libraries() {
                 done
             fi ;;
     esac
+    if [ "$skip_dll_check" = 1 ]; then return 0; fi
     if [ "$libs_ok" = 1 ]; then pass "libraries resolve only to the bundle or the system"
     else fail "libraries outside the bundle and the system (listed above)"; fi
 }

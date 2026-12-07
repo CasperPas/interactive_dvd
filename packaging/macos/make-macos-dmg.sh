@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Makes the macOS .dmg of InterDVD. libmpv and its dependencies are compiled natively on
-# each architecture (tools/make-lgpl-libmpv.sh plus Homebrew), so the work is in stages:
+# each architecture (tools/make-lgpl-libmpv.sh plus Homebrew), and FFmpeg 9.1 is compiled
+# natively too (tools/make-lgpl-ffmpeg.sh native), so the work is in stages:
 #
-#   make-macos-dmg.sh slice LIBMPV_PREFIX OUT_DIR
+#   make-macos-dmg.sh slice LIBMPV_PREFIX FFMPEG_PREFIX OUT_DIR
 #       On one Mac (Apple Silicon or Intel): compile the three programs for this
-#       machine's architecture and collect libmpv with every non-system library it needs
-#       into OUT_DIR/{bin,lib}, install names rewritten to @rpath. Copies the licence texts
-#       of those libraries into OUT_DIR/licences/<owner>/ and writes OUT_DIR/ARCH and
-#       OUT_DIR/LIBRARIES.tsv (library file, owner, version, source file).
+#       machine's architecture, collect libmpv with every non-system library it needs
+#       into OUT_DIR/{bin,lib}, install names rewritten to @rpath, and copy the FFmpeg
+#       program bundle (ffmpeg, ffprobe, their libraries, licences) into OUT_DIR/ffmpeg.
+#       Copies the licence texts of the libraries into OUT_DIR/licences/<owner>/ and writes
+#       OUT_DIR/ARCH and OUT_DIR/LIBRARIES.tsv (library file, owner, version, source file).
 #
 #   make-macos-dmg.sh single SLICE OUT_DIR
 #       Lays out one slice as the apps and the command-line packer and writes
@@ -21,12 +23,15 @@
 # bundled-libraries.tsv), its app icon (.icns from packaging/icons/dvd-player-macos.png or
 # dvd-packer-macos.png, named by CFBundleIconFile), and
 # LSMinimumSystemVersion set to the major version of the highest minos of its Mach-O
-# files (see make_dmg). Each dylib is signed, then each app, ad hoc.
+# files (see make_dmg). The packer app holds FFmpeg in Contents/Helpers/ffmpeg (the packer
+# finds it there), and the command-line packer holds a second copy in Command line/ffmpeg.
+# Licences/ffmpeg holds the FFmpeg licence texts and SOURCE.txt (sources, versions, the
+# configuration of the programs). Each Mach-O file is signed, then each app, ad hoc.
 #
-# Status: the arm64 .dmg was built on Apple Silicon (macOS 27) and run from the mounted image;
-# the Intel slice and the universal merge are written but have not run on a Mac. Builds are
-# signed ad hoc only and not notarised (see docs/deployment-guide.md). ffmpeg (the program)
-# is never bundled; libmpv's FFmpeg libraries are.
+# Status: the arm64 .dmg with libmpv was built on Apple Silicon (macOS 27) and run from the
+# mounted image, before FFmpeg was added. Adding FFmpeg, the Intel slice and the universal
+# merge are written but have not run on a Mac. Builds are signed ad hoc only and not
+# notarised (see docs/deployment-guide.md).
 
 set -euo pipefail
 
@@ -205,9 +210,48 @@ collect_licences() { # slice
     mv "$tmp" "$manifest"
 }
 
+# The FFmpeg program bundle (tools/make-lgpl-ffmpeg.sh native): the programs in bin/, the shared
+# libraries in lib/, and the licence texts in licences/ beside SOURCE.txt, which holds the source
+# notes and the configuration the programs were built with.
+FFMPEG_LICENCE_FILES="ffmpeg/COPYING.LGPLv2.1 ffmpeg/LICENSE.md svt-av1/LICENSE.md svt-av1/PATENTS.md
+libvpx/LICENSE libvpx/PATENTS libopus/COPYING libvpl/LICENSE amf/LICENSE.txt nv-codec-headers/NOTICE.txt dav1d/COPYING"
+
+collect_ffmpeg() { # ffmpeg prefix, dest
+    local src=$1 dest=$2 f
+    rm -rf "$dest" && mkdir -p "$dest/bin" "$dest/lib" "$dest/licences"
+    for f in ffmpeg ffprobe; do
+        [ -f "$src/bin/$f" ] || die "$f is missing from $src/bin"
+        cp -P "$src/bin/$f" "$dest/bin/"
+    done
+    # The programs load the libraries by major version (libavcodec.63.dylib). FFmpeg installs
+    # those names as symbolic links to the full version; they are copied as plain files under
+    # the name that is loaded, because the slices go through artifacts, which do not keep links.
+    for f in avcodec avdevice avfilter avformat avutil swresample swscale; do
+        set -- "$src/lib/lib$f".[0-9]*.dylib
+        for f in "$@"; do
+            case "$(basename "$f" .dylib)" in *.*.*) continue ;; esac
+            cp -L "$f" "$dest/lib/"
+        done
+    done
+    # A missing library shows here, not on the user's Mac.
+    "$dest/bin/ffmpeg" -version >/dev/null && "$dest/bin/ffprobe" -version >/dev/null ||
+        die "the copied ffmpeg does not start: a library is missing from $dest/lib"
+    for f in $FFMPEG_LICENCE_FILES; do
+        [ -f "$src/licences/$f" ] || die "licence text missing: $src/licences/$f"
+        mkdir -p "$dest/licences/$(dirname "$f")"
+        cp "$src/licences/$f" "$dest/licences/$f"
+    done
+    {
+        cat "$ROOT/packaging/FFMPEG-SOURCE.txt"
+        echo
+        "$src/bin/ffmpeg" -hide_banner -buildconf 2>&1
+    } >"$dest/licences/SOURCE.txt"
+}
+
 slice() {
-    local prefix=${1:?LIBMPV_PREFIX} out=${2:?OUT_DIR} arch target b
+    local prefix=${1:?LIBMPV_PREFIX} ffprefix=${2:?FFMPEG_PREFIX} out=${3:?OUT_DIR} arch target b
     prefix=$(cd "$prefix" && pwd -P)
+    ffprefix=$(cd "$ffprefix" && pwd -P)
     arch=$(uname -m)
     case "$arch" in
         arm64) target=aarch64-apple-darwin ;;
@@ -221,6 +265,7 @@ slice() {
     for b in "${BINS[@]}"; do cp "$ROOT/target/$target/release/$b" "$out/bin/"; done
     collect_libs "$prefix" "$out/lib" "$out/LIBRARIES.tsv" "$(real_path "$prefix/lib/libmpv.2.dylib")"
     collect_licences "$out"
+    collect_ffmpeg "$ffprefix" "$out/ffmpeg"
     echo "$arch" >"$out/ARCH"
     echo "slice $arch -> $out"
 }
@@ -354,7 +399,8 @@ EOF
 # Mach-O files or a file cannot be read, so an empty check cannot pass.
 check_package_links() { # stage
     local f ref rp refs rps files
-    files=$(find "$1" -type f \( -name '*.dylib' -o -path '*/MacOS/*' -o -path '*/Command line/*' \)) ||
+    # Libraries and every executable file (the programs, the FFmpeg programs, the packer).
+    files=$(find "$1" -type f \( -name '*.dylib' -o -perm -100 \) ! -path '*/Licences/*') ||
         die "cannot list the Mach-O files in $1"
     [ -n "$files" ] || die "no Mach-O files found in $1"
     while IFS= read -r f; do
@@ -376,30 +422,52 @@ check_package_links() { # stage
     done <<<"$files"
 }
 
-# Lays out, signs and packs one set of binaries into OUT/NAME.dmg.
-# Args: name, bin dir, lib dir, LIBRARIES.tsv, licences dir, out dir.
+# Signs one FFmpeg program folder (bin/ and lib/, as collect_ffmpeg makes it): its libraries
+# first, then the programs. Only regular files are signed, so symbolic links are left alone.
+sign_ffmpeg() { # folder
+    local f
+    while IFS= read -r f; do codesign --force -s - "$f"; done < <(find "$1/lib" -type f -name '*.dylib')
+    for f in ffmpeg ffprobe; do codesign --force -s - "$1/bin/$f"; done
+}
+
+# Checks the signatures of one FFmpeg program folder.
+verify_ffmpeg() { # folder
+    local f
+    while IFS= read -r f; do codesign --verify --strict "$f"; done < <(find "$1/lib" -type f -name '*.dylib')
+    for f in ffmpeg ffprobe; do codesign --verify --strict "$1/bin/$f"; done
+}
+
+# Lays out, signs and packs one set of binaries into OUT/NAME.dmg. Args: name, bin dir, lib dir, LIBRARIES.tsv,
+# licence dir of the libraries, FFmpeg folder (bin/, lib/, licences/), out dir.
 make_dmg() {
-    local name=$1 bin=$2 lib=$3 manifest=$4 licences=$5 out=$6
-    local stage="$WORK/$name" player packer lic f player_min packer_min
+    local name=$1 bin=$2 lib=$3 manifest=$4 licences=$5 ffmpeg=$6 out=$7
+    local stage="$WORK/$name" player packer lic f stray player_min packer_min
     player="$stage/InterDVD Player.app/Contents"
     packer="$stage/InterDVD Packer.app/Contents"
     lic="$stage/Licences"
     mkdir -p "$player/MacOS" "$player/Frameworks" "$player/Resources" \
-        "$packer/MacOS" "$packer/Resources" "$stage/Command line" \
-        "$lic/libmpv" "$lic/bundled-libraries" "$out"
+        "$packer/MacOS" "$packer/Resources" "$packer/Helpers/ffmpeg" \
+        "$stage/Command line/ffmpeg" "$lic/libmpv" "$lic/bundled-libraries" "$lic/ffmpeg" "$out"
     cp "$bin/dvd-player" "$player/MacOS/"
     cp "$lib/"*.dylib "$player/Frameworks/"
     cp "$bin/dvd-packer-gui" "$packer/MacOS/"
     cp "$bin/dvd-packer-cli" "$stage/Command line/"
+    # The packer finds ffmpeg in Contents/Helpers/ffmpeg (beside its program) and beside the
+    # command-line packer. Two copies: the packer app and the command line are each signed.
+    cp -RP "$ffmpeg/bin" "$ffmpeg/lib" "$packer/Helpers/ffmpeg/"
+    cp -RP "$ffmpeg/bin" "$ffmpeg/lib" "$stage/Command line/ffmpeg/"
+    cp -R "$ffmpeg/licences/." "$lic/ffmpeg/"
     make_icns "$ROOT/packaging/icons/dvd-player-macos.png" "$player/Resources/dvd-player.icns"
     make_icns "$ROOT/packaging/icons/dvd-packer-macos.png" "$packer/Resources/dvd-packer.icns"
 
     # LaunchServices compares LSMinimumSystemVersion with the running Mac's version, so a
     # minor version from the build machine (27.2) would refuse to open on 27.0. Homebrew
     # builds per macOS major release and the libraries load on any later minor, so the
-    # major version of the highest minos is used.
+    # major version of the highest minos is used. The packer also counts its FFmpeg programs
+    # and libraries, which run on the same Mac.
     player_min=$(highest_minos "$player/MacOS/dvd-player" "$player/Frameworks/"*.dylib | major_version)
-    packer_min=$(highest_minos "$packer/MacOS/dvd-packer-gui" | major_version)
+    packer_min=$(highest_minos "$packer/MacOS/dvd-packer-gui" "$packer/Helpers/ffmpeg/bin/"* \
+        "$packer/Helpers/ffmpeg/lib/"*.dylib | major_version)
     info_plist "InterDVD Player" dvd-player org.interdvd.player "$player_min" \
         "$PLAYER_ICON_KEY"$'\n'"$(player_document_types)" >"$player/Info.plist"
     info_plist "InterDVD Packer" dvd-packer-gui org.interdvd.packer "$packer_min" \
@@ -413,9 +481,10 @@ make_dmg() {
     (cd "$ROOT" && cargo about generate --config packaging/third-party-notices/about.toml \
         --workspace packaging/third-party-notices/about.hbs \
         -o "$lic/THIRD-PARTY-NOTICES.html")
-    if [ -n "$(find "$stage" -type f \( -iname 'ffmpeg*' -o -iname 'ffprobe*' \))" ]; then
-        die "an ffmpeg program ended up in the package"
-    fi
+    # FFmpeg programs may sit only in the two bundled folders.
+    stray=$(find "$stage" -type f \( -iname 'ffmpeg*' -o -iname 'ffprobe*' \) \
+        ! -path '*/Helpers/ffmpeg/bin/*' ! -path '*/Command line/ffmpeg/bin/*')
+    [ -z "$stray" ] || die "an ffmpeg program outside the bundled folders: $stray"
     # The licences also go inside each app, so they stay with it when it is dragged out.
     cp -R "$lic" "$player/Resources/"
     cp -R "$lic" "$packer/Resources/"
@@ -426,10 +495,16 @@ make_dmg() {
     for f in "$player/Frameworks/"*.dylib; do codesign --force -s - "$f"; done
     codesign --force -s - "$player/MacOS/dvd-player"
     codesign --force -s - "$stage/InterDVD Player.app"
+    # The FFmpeg folders are nested code of the packer, so they are signed before the packer
+    # program, the packer app that holds them and the command-line packer.
+    sign_ffmpeg "$packer/Helpers/ffmpeg"
+    sign_ffmpeg "$stage/Command line/ffmpeg"
     codesign --force -s - "$packer/MacOS/dvd-packer-gui"
     codesign --force -s - "$stage/InterDVD Packer.app"
     codesign --force -s - "$stage/Command line/dvd-packer-cli"
     for f in "$player/Frameworks/"*.dylib; do codesign --verify --strict "$f"; done
+    verify_ffmpeg "$packer/Helpers/ffmpeg"
+    verify_ffmpeg "$stage/Command line/ffmpeg"
     codesign --verify --deep --strict "$stage/InterDVD Player.app"
     codesign --verify --deep --strict "$stage/InterDVD Packer.app"
     codesign --verify --strict "$stage/Command line/dvd-packer-cli"
@@ -444,7 +519,7 @@ single() {
     local slice=${1:?SLICE} out=${2:?OUT_DIR} arch
     arch=$(cat "$slice/ARCH")
     make_dmg "InterDVD-$VERSION-macos-$arch" "$slice/bin" "$slice/lib" "$slice/LIBRARIES.tsv" \
-        "$slice/licences" "$out"
+        "$slice/licences" "$slice/ffmpeg" "$out"
 }
 
 merge() {
@@ -452,24 +527,27 @@ merge() {
     [ "$(cat "$arm/ARCH")" = arm64 ] || die "$arm is not the arm64 slice"
     [ "$(cat "$x86/ARCH")" = x86_64 ] || die "$x86 is not the x86_64 slice"
     local uni="$WORK/universal"
-    mkdir -p "$uni/bin" "$uni/lib"
-    for kind in bin lib; do
+    rm -rf "$uni" && mkdir -p "$uni"
+    # The programs and libraries of the slices, and the FFmpeg programs, each joined with lipo.
+    for kind in bin lib ffmpeg/bin ffmpeg/lib; do
+        mkdir -p "$uni/$kind"
         for f in "$arm/$kind"/*; do
             n=$(basename "$f")
             [ -f "$x86/$kind/$n" ] || die "$n exists only in the arm64 slice"
             lipo -create "$f" "$x86/$kind/$n" -output "$uni/$kind/$n"
         done
         for f in "$x86/$kind"/*; do
-            [ -f "$arm/$kind/$(basename "$f")" ] || die "$(basename "$f") exists only in the x86_64 slice"
+            [ -e "$arm/$kind/$(basename "$f")" ] || die "$(basename "$f") exists only in the x86_64 slice"
         done
     done
+    cp -R "$arm/ffmpeg/licences" "$uni/ffmpeg/"
     make_dmg "InterDVD-$VERSION-macos-universal" "$uni/bin" "$uni/lib" "$arm/LIBRARIES.tsv" \
-        "$arm/licences" "$out"
+        "$arm/licences" "$uni/ffmpeg" "$out"
 }
 
 case "${1:-}" in
     slice) shift; slice "$@" ;;
     single) shift; single "$@" ;;
     merge) shift; merge "$@" ;;
-    *) die "usage: make-macos-dmg.sh slice LIBMPV_PREFIX OUT_DIR | single SLICE OUT_DIR | merge SLICE_ARM64 SLICE_X86_64 OUT_DIR" ;;
+    *) die "usage: make-macos-dmg.sh slice LIBMPV_PREFIX FFMPEG_PREFIX OUT_DIR | single SLICE OUT_DIR | merge SLICE_ARM64 SLICE_X86_64 OUT_DIR" ;;
 esac

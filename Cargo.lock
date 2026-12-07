@@ -823,7 +823,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "dvd-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dvd-parser",
  "serde",
@@ -833,7 +833,7 @@ dependencies = [
 
 [[package]]
 name = "dvd-mpv-sys"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "glow",
  "libloading 0.9.1",
@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "dvd-packer-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -859,7 +859,7 @@ dependencies = [
 
 [[package]]
 name = "dvd-packer-gui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "dvd-core",
@@ -877,7 +877,7 @@ dependencies = [
 
 [[package]]
 name = "dvd-parser"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -886,7 +886,7 @@ dependencies = [
 
 [[package]]
 name = "dvd-player"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -906,7 +906,7 @@ dependencies = [
 
 [[package]]
 name = "dvd-spu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crc32fast",
  "dvd-parser",
@@ -916,7 +916,7 @@ dependencies = [
 
 [[package]]
 name = "dvd-transcode"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dvd-core",
  "dvd-parser",
@@ -928,7 +928,7 @@ dependencies = [
 
 [[package]]
 name = "dvd-ui-theme"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "egui",
 ]

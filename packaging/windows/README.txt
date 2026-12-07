@@ -15,9 +15,15 @@ Programs in this folder
 - libmpv-2.dll        The video library the player uses (LGPL; see
                       licenses/libmpv/SOURCE.txt). It can be replaced by
                       another libmpv-2.dll.
+- ffmpeg\             FFmpeg 9.1 (LGPL 2.1 or later): ffmpeg.exe and ffprobe.exe
+                      for the packer, with the libraries they load. It can be
+                      replaced (see licenses/ffmpeg/SOURCE.txt).
 
-ffmpeg is needed for packing and is not included. Install it (for example
-`winget install Gyan.FFmpeg`) or choose ffmpeg.exe in the packer window.
+ffmpeg
+------
+The packer uses the ffmpeg in the ffmpeg folder unless you choose another one.
+To use another ffmpeg, choose it in the packer window ("Choose ffmpeg...") or
+pass --ffmpeg to dvd-packer-cli. "Use included ffmpeg" goes back to this one.
 
 Nothing is installed: unzip anywhere and run. Settings are kept in
 %APPDATA%\InterDVD (player volume, packer choices).
@@ -29,3 +35,5 @@ Licences
 InterDVD: Apache License 2.0 (LICENSE, NOTICE).
 Rust crates it is built from: THIRD-PARTY-NOTICES.html.
 libmpv: GNU LGPL, see licenses/libmpv/.
+FFmpeg: GNU LGPL 2.1 or later, and the licences of the codec libraries
+        it contains, see licenses/ffmpeg/ (SOURCE.txt lists the sources).

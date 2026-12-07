@@ -26,6 +26,9 @@ tools/oracle/vendor/
 # libmpv shared library fetched by tools/fetch-libmpv.ps1 (never committed)
 third_party/libmpv/
 
+# FFmpeg bundle copied by tools/fetch-ffmpeg.ps1 (never committed)
+third_party/ffmpeg/
+
 # Navigation traces (disc-derived; `trace` and tools/trace-diff.py write here)
 traces/
 

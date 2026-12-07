@@ -19,7 +19,8 @@ fn source_text(source: ToolSource) -> &'static str {
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>) {
     let idle = !state.is_running();
     ui.horizontal_wrapped(|ui| {
-        ui.strong("ffmpeg");
+        ui.strong("ffmpeg")
+            .on_hover_text("Uses FFmpeg under the LGPL 2.1");
         match &state.tools {
             ToolsStatus::Probing => {
                 ui.spinner();

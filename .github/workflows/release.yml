@@ -1,14 +1,13 @@
 # Release packages of InterDVD for Windows, macOS and Linux.
 #
-# Runs on a version tag (v*) or by hand. Every package bundles the three programs and
-# an LGPL libmpv as a replaceable shared library; none bundles ffmpeg. The licence
-# gate (`cargo deny check licenses`) runs first and blocks every package job.
+# Runs on a version tag (v*) or by hand. Every package bundles the three programs, an LGPL
+# libmpv as a replaceable shared library and the FFmpeg 9.1 program bundle (LGPL 2.1 or later,
+# tools/make-lgpl-ffmpeg.sh), with its licences and source notes. The FFmpeg source archive is
+# published beside the packages. The licence gate (`cargo deny check licenses`) runs first and
+# blocks every package job.
 #
-# Verification status: the Windows packages are made and checked on a Windows machine
-# with the same script; the macOS packages are made and run on an Apple Silicon Mac. The
-# Linux AppImage is built in an Ubuntu 22.04 container and run in containers (not on a
-# physical desktop). This workflow itself has not run yet, and the macOS and Linux
-# packages are published labelled unverified until a person has run them.
+# Verification status: see docs/deployment-guide.md. This workflow has not run yet; the macOS
+# and Linux packages are published labelled unverified until a person has run them.
 
 name: release
 
@@ -33,9 +32,53 @@ jobs:
         with:
           command: check licenses
 
+  ffmpeg-win64:
+    name: FFmpeg for Windows (cross-built in the builder image)
+    needs: licences
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cached FFmpeg bundle
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/ffmpeg-win64
+          key: ffmpeg-win64-${{ hashFiles('tools/ffmpeg-pins.sh', 'tools/ffmpeg-win64.Dockerfile', 'tools/make-lgpl-ffmpeg.sh', 'tools/check-lgpl-ffmpeg.sh') }}
+      - name: Build FFmpeg (win64)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/make-lgpl-ffmpeg.sh win64 "$RUNNER_TEMP/ffmpeg-win64"
+      # A rebuild differs from the committed hash list, so this build gets its own list of the same files.
+      - name: Hash list of this build
+        run: |
+          cd "$RUNNER_TEMP/ffmpeg-win64"
+          sed 's/^[0-9a-f]* \*//; s/\r$//' "$GITHUB_WORKSPACE/tools/ffmpeg-windows-bundle.sha256" |
+            xargs sha256sum -b > bundle.sha256
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ffmpeg-win64
+          path: ${{ runner.temp }}/ffmpeg-win64
+
+  source:
+    name: FFmpeg source archive
+    needs: licences
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Source archive
+        env:
+          IDVD_FFMPEG_DOWNLOADS: ${{ runner.temp }}/ffmpeg-downloads
+        run: |
+          mkdir -p dist
+          tools/make-lgpl-ffmpeg.sh source-archive dist/ffmpeg-sources-9.1.tar.xz
+          sha256sum dist/ffmpeg-sources-9.1.tar.xz
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ffmpeg-sources
+          path: dist/ffmpeg-sources-9.1.tar.xz
+
   windows:
     name: Windows .zip and .msi
-    needs: licences
+    needs: [licences, ffmpeg-win64]
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
@@ -48,6 +91,13 @@ jobs:
       - name: LGPL libmpv
         shell: pwsh
         run: pwsh tools/fetch-libmpv.ps1
+      - uses: actions/download-artifact@v7
+        with:
+          name: ffmpeg-win64
+          path: ${{ runner.temp }}/ffmpeg-win64
+      - name: FFmpeg bundle
+        shell: pwsh
+        run: pwsh tools/fetch-ffmpeg.ps1 -From "$env:RUNNER_TEMP/ffmpeg-win64" -Pins "$env:RUNNER_TEMP/ffmpeg-win64/bundle.sha256"
       - name: Packages
         shell: pwsh
         run: pwsh packaging/windows/make-windows-packages.ps1 -OutDir dist
@@ -74,12 +124,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Dependencies
         run: |
-          brew install meson ninja nasm pkg-config libass dav1d
+          brew install cmake ninja nasm pkg-config gnupg meson libass dav1d
           python3 -m pip install --break-system-packages jinja2
       - name: LGPL libmpv
         run: tools/make-lgpl-libmpv.sh "$RUNNER_TEMP/libmpv"
+      - name: FFmpeg 9.1
+        run: tools/make-lgpl-ffmpeg.sh native "$RUNNER_TEMP/ffmpeg"
       - name: Slice
-        run: packaging/macos/make-macos-dmg.sh slice "$RUNNER_TEMP/libmpv" "dist/slice-${{ matrix.arch }}"
+        run: packaging/macos/make-macos-dmg.sh slice "$RUNNER_TEMP/libmpv" "$RUNNER_TEMP/ffmpeg" "dist/slice-${{ matrix.arch }}"
       - uses: actions/upload-artifact@v6
         with:
           name: macos-slice-${{ matrix.arch }}
@@ -100,7 +152,7 @@ jobs:
           path: dist
       - name: Universal .dmg
         run: |
-          chmod +x dist/macos-slice-*/bin/*
+          chmod +x dist/macos-slice-*/bin/* dist/macos-slice-*/ffmpeg/bin/*
           packaging/macos/make-macos-dmg.sh merge dist/macos-slice-arm64 dist/macos-slice-x86_64 dist
       - uses: actions/upload-artifact@v6
         with:
@@ -126,10 +178,19 @@ jobs:
           cargo install cargo-about --locked --features cli
       - name: LGPL libmpv
         run: tools/make-lgpl-libmpv.sh "$RUNNER_TEMP/libmpv"
+      - name: Cached FFmpeg bundle
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/ffmpeg-linux-x86_64
+          key: ffmpeg-linux-${{ hashFiles('tools/ffmpeg-pins.sh', 'tools/ffmpeg-win64.Dockerfile', 'tools/make-lgpl-ffmpeg.sh', 'tools/check-lgpl-ffmpeg.sh') }}
+      - name: FFmpeg 9.1 (Linux)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/make-lgpl-ffmpeg.sh native "$RUNNER_TEMP/ffmpeg-linux-x86_64"
       - name: AppImage
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: packaging/linux/make-linux-appimage.sh "$RUNNER_TEMP/libmpv" dist
+        run: packaging/linux/make-linux-appimage.sh "$RUNNER_TEMP/libmpv" "$RUNNER_TEMP/ffmpeg-linux-x86_64" dist
       - uses: actions/upload-artifact@v6
         with:
           name: linux
@@ -137,7 +198,7 @@ jobs:
 
   publish:
     name: Draft release
-    needs: [windows, macos, linux]
+    needs: [windows, macos, linux, source]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
@@ -156,17 +217,19 @@ jobs:
           Packages of InterDVD (player, packer window, command-line packer).
 
           - Windows (.zip portable, .msi per-user install): tested on Windows 11.
-          - macOS .dmg: the Apple Silicon build was made and run on an M5 Pro (macOS 27.0.1);
-            the universal (Apple Silicon and Intel) build is **unverified**. Signed ad hoc, not
-            notarised: the first start is blocked, so open the app, then use System Settings >
-            Privacy & Security > Open Anyway.
+          - macOS .dmg: the Apple Silicon build was made and run on an M5 Pro (macOS 27.0.1)
+            before FFmpeg was added; the build with FFmpeg, and the universal (Apple Silicon and
+            Intel) build, are **unverified**. Signed ad hoc, not notarised: the first start is
+            blocked, so open the app, then use System Settings > Privacy & Security > Open Anyway.
           - Linux .AppImage (x86_64): built on Ubuntu 22.04 and run in containers (Debian 13
-            X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering). **Unverified** on a
-            physical Linux desktop; FUSE mounting and hardware decoding are untested.
+            X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering) before FFmpeg was added.
+            The build with FFmpeg is **unverified**, and so is FUSE mounting and hardware decoding.
 
-          Packing needs ffmpeg installed separately; it is not bundled. libmpv ships as
-          a separate LGPL library that can be replaced; see the licence folder in each
-          package.
+          Every package includes FFmpeg 9.1 (LGPL 2.1 or later) as a replaceable program; its
+          licences and source notes are in licenses/ffmpeg (Licences/ffmpeg on macOS,
+          usr/share/doc/interdvd/ffmpeg in the AppImage). The corresponding source is
+          ffmpeg-sources-9.1.tar.xz, attached to this release. libmpv ships as a separate LGPL
+          library that can be replaced; see the licence folder in each package.
           EOF
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
             --title "InterDVD $TAG" --notes-file notes.md dist/*

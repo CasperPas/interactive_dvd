@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Packages and licences"
-status: pending
+status: in-progress
 priority: P1
 effort: "1.5d"
 dependencies: [1, 2]
@@ -39,11 +39,11 @@ Put FFmpeg into the `.zip`, `.msi`, `.dmg` and `.AppImage`, with its notices and
    archive, change the release notes.
 
 ## Success Criteria
-- [ ] `.zip` and `.msi` (extracted with `msiexec /a`) pack a disc with `PATH` reduced to `System32`
+- [x] `.zip` and `.msi` (extracted with `msiexec /a`) pack a disc with `PATH` reduced to `System32`
 - [ ] `.msi` upgrade over the installed 0.1.0 works (a person installs it)
-- [ ] AppImage in a Debian container without ffmpeg packs a short disc; the player still plays
-- [ ] `.dmg` on the Mac packs from Finder and from the command line; signatures verify
-- [ ] actionlint passes
+- [ ] AppImage in a Debian container without ffmpeg packs a short disc; the player still plays (not run: no Docker here)
+- [ ] `.dmg` on the Mac packs from Finder and from the command line; signatures verify (see macos-build-handoff.md)
+- [x] actionlint passes
 
 ## Risk Assessment
 - `MajorUpgrade` does not replace an install of the **same** version. Signal: old files stay. Response: raise the

@@ -174,7 +174,8 @@ extract_licences() { # downloads-dir
 
 # ---------------------------------------------------------------- source archive (host)
 
-# Archive layout: downloads/ (every pinned archive, licences, SHA256SUMS) and tools/ (these scripts).
+# Archive layout: downloads/ (every pinned archive except AMF, whose headers are in amf-include/;
+# licences; SHA256SUMS) and tools/ (these scripts).
 # Extract with: tar -xJf ffmpeg-sources-<version>.tar.xz -C <dir>
 make_source_archive() { # out.tar.xz
     local out=$1
@@ -183,10 +184,13 @@ make_source_archive() { # out.tar.xz
     prepare_downloads "$dl"
     verify_ffmpeg_signature "$dl"
     extract_licences "$dl"
+    extract_amf_headers "$dl"
     mkdir -p "$stage/downloads" "$stage/tools"
+    # The AMF tarball is not archived: only its MIT headers are compiled, and they are listed in
+    # SHA256SUMS. A build from the archive still fetches and hash-checks the tarball (prepare_downloads).
     cp -r "$dl"/ffmpeg-$FFMPEG_VERSION.tar.xz* "$dl"/ffmpeg-devel.asc "$dl"/svt-av1-v*.tar.gz "$dl"/libvpx-v*.tar.gz \
-       "$dl"/opus-*.tar.gz "$dl"/nv-codec-headers-*.tar.gz "$dl"/amf-v*.tar.gz "$dl"/libvpl-v*.tar.gz "$dl"/dav1d-*.tar.gz \
-       "$dl/licences" "$stage/downloads/"
+       "$dl"/opus-*.tar.gz "$dl"/nv-codec-headers-*.tar.gz "$dl"/libvpl-v*.tar.gz "$dl"/dav1d-*.tar.gz \
+       "$dl/amf-include" "$dl/licences" "$stage/downloads/"
     cp "$TOOLS"/make-lgpl-ffmpeg.sh "$TOOLS"/ffmpeg-pins.sh "$TOOLS"/ffmpeg-win64.Dockerfile \
        "$TOOLS"/check-lgpl-ffmpeg.sh "$stage/tools/"
     (cd "$stage" && find downloads tools -type f | sort | while IFS= read -r f; do
@@ -477,8 +481,14 @@ main() {
             echo "bundle kept as $prefix.tar (a Windows host cannot create the symlinks of a Linux bundle)"
         fi
         if [ "$TARGET" = win64 ]; then
-            # The programs run on this host: test encodes here; the DLL imports were checked in the image.
-            bash "$TOOLS/check-lgpl-ffmpeg.sh" --platform win64 --skip-library-check "$prefix/bin"
+            # The programs run only on Windows: there the test encodes run here. Elsewhere (the
+            # Linux CI runner) the image checked the DLL imports; tools/make-windows-packages.ps1
+            # runs the full check on the Windows host before the bundle is packaged.
+            case "$host_os" in
+                MINGW* | MSYS* | CYGWIN*)
+                    bash "$TOOLS/check-lgpl-ffmpeg.sh" --platform win64 --skip-library-check "$prefix/bin" ;;
+                *) echo "win64 programs run on Windows only: the full check runs in make-windows-packages.ps1" ;;
+            esac
         fi
         return
     fi
