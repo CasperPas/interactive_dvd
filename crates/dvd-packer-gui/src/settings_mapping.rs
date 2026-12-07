@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use dvd_core::manifest::StructureOptions;
-use dvd_transcode::{AudioSettings, PackOptions, VideoSettings};
+use dvd_transcode::{AudioSettings, PackOptions, VideoCodec, VideoSettings};
 use serde::{Deserialize, Serialize};
 
 /// A pack's options in a form the settings file can hold (resume after a
@@ -78,6 +78,27 @@ pub fn job_record(c: &JobChoices<'_>) -> Result<JobRecord, String> {
         exclude_tracks: c.exclude_tracks.clone(),
         jobs: c.jobs.max(1),
     })
+}
+
+/// The ffmpeg a resumed pack runs with. A record keeps the ffmpeg it names.
+/// A record that names none (one saved before the included ffmpeg existed)
+/// takes the ffmpeg the user chose in the window, when there is one.
+pub fn resume_ffmpeg(record: Option<PathBuf>, chosen: Option<&Path>) -> Option<PathBuf> {
+    record.or_else(|| chosen.map(Path::to_path_buf))
+}
+
+/// What to say when the ffmpeg a resumed pack uses lacks its encoder.
+pub fn missing_encoder_message(codec: VideoCodec, ffmpeg: Option<&Path>) -> String {
+    let from = match ffmpeg {
+        Some(path) => format!("the ffmpeg {}", path.display()),
+        None => "the ffmpeg this window uses (the included copy, or ffmpeg on PATH)".to_owned(),
+    };
+    format!(
+        "This pack needs the encoder {} and {from} does not have it. Choose an ffmpeg that \
+         has {} (Choose ffmpeg…), then press Resume again.",
+        codec.name(),
+        codec.name()
+    )
 }
 
 /// Work directory of an output: `<name>.work` beside the `.mkv`, so a

@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::advanced_choices::TestState;
-use crate::app_state::{AppState, JobStatus, ToolsStatus, UiAction};
+use crate::app_state::{AppState, JobStatus, UiAction};
 use crate::automation::Automation;
 use crate::panels;
-use crate::settings_mapping::JobRecord;
+use crate::settings_mapping::{JobRecord, missing_encoder_message, resume_ffmpeg};
 use crate::settings_store;
 use crate::worker::Worker;
 
@@ -32,7 +32,7 @@ impl PackerApp {
             .as_deref()
             .map(settings_store::load)
             .unwrap_or_default();
-        let worker = Worker::new(ctx.clone());
+        let mut worker = Worker::new(ctx.clone());
         let state = AppState::new(settings);
         worker.probe_tools(state.settings.ffmpeg.clone(), state.tools_request);
         Self {
@@ -54,10 +54,8 @@ impl PackerApp {
                 }
             }
             UiAction::UseFfmpeg(path) => {
-                self.state.settings.ffmpeg = path.clone();
-                self.state.tools = ToolsStatus::Probing;
-                self.state.tools_request += 1;
-                self.worker.probe_tools(path, self.state.tools_request);
+                let request = self.state.ffmpeg_changed(path.clone());
+                self.worker.probe_tools(path, request);
             }
             UiAction::Start => match self.state.job_to_start() {
                 Ok(record) => self.start(record),
@@ -105,7 +103,7 @@ impl PackerApp {
 
     /// Restores a job's choices into the window and runs it again; the
     /// pack reuses whatever its work folder already holds.
-    fn resume(&mut self, record: JobRecord) {
+    fn resume(&mut self, mut record: JobRecord) {
         if self.state.source.as_ref() != Some(&record.source) {
             self.state.begin_open(record.source.clone());
             self.worker.load_disc(record.source.clone());
@@ -114,20 +112,20 @@ impl PackerApp {
         self.state.output_is_default = false;
         self.state.structure = record.structure.clone();
         self.state.exclude_tracks = record.exclude_tracks.clone();
-        self.state.settings.video = Some(record.video.clone());
+        self.state.set_video(record.video.clone());
         self.state.settings.audio = record.audio.clone();
         self.state.recheck_structure();
+        record.ffmpeg = resume_ffmpeg(record.ffmpeg.take(), self.state.settings.ffmpeg.as_deref());
+        // The window's check covers the ffmpeg the window has detected; another
+        // ffmpeg named by the record is left to the pack's own check.
+        let window_ffmpeg = record.ffmpeg.as_deref() == self.state.settings.ffmpeg.as_deref();
         if let Some(tools) = self.state.tools()
+            && window_ffmpeg
             && !tools.tools.encoder_usable(record.video.codec)
         {
-            let from = record.ffmpeg.as_ref().map_or_else(
-                || "the included ffmpeg".to_owned(),
-                |p| p.display().to_string(),
-            );
-            self.state.job = JobStatus::Failed(format!(
-                "This pack was started with the encoder {} from {from}. Choose that ffmpeg \
-                 (Choose ffmpeg…) to resume it.",
-                record.video.codec.name()
+            self.state.job = JobStatus::Failed(missing_encoder_message(
+                record.video.codec,
+                record.ffmpeg.as_deref(),
             ));
             return;
         }

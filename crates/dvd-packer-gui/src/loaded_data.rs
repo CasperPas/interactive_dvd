@@ -62,10 +62,11 @@ pub struct ToolsInfo {
 impl ToolsInfo {
     /// Finds ffmpeg and probes every video encoder (blocking: each probe is a
     /// short test encode, four at a time; run on a worker thread).
-    pub fn probe(ffmpeg: Option<&Path>) -> Result<Self, String> {
+    /// `cancel` stops the detection early (the window closing).
+    pub fn probe(ffmpeg: Option<&Path>, cancel: &CancelToken) -> Result<Self, String> {
         let mut tools = FfmpegTools::locate(ffmpeg).map_err(|e| ffmpeg_problem(&e.to_string()))?;
         tools
-            .probe_encoders(&VideoCodec::ALL, &CancelToken::new())
+            .probe_encoders(&VideoCodec::ALL, cancel)
             .map_err(|e| ffmpeg_problem(&e.to_string()))?;
         let codecs: Vec<VideoCodec> = VideoCodec::ALL
             .into_iter()

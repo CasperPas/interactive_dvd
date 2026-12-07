@@ -65,13 +65,18 @@ not offered by that GPU. Intel Quick Sync, AMD AMF, VAAPI and VideoToolbox encod
    cancel; starting again later resumes from the finished parts (the work folder next to the output,
    `<name>.work`). A work folder belongs to one disc: if it was made for another disc (or by an older
    version), packing stops and asks you to remove that folder or save the `.mkv` under another name.
+   Resume uses the ffmpeg you chose in the window when the unfinished pack did not record one; if that ffmpeg
+   lacks the encoder, the window says so and asks you to choose another.
 
 **Video > Advanced** is closed until you open it. It holds the encoder's own options (for example
 constant quality or an average bitrate with a peak rate, the keyframe interval, and for SVT-AV1 the tuning,
 film grain and sharpness), the **Extra options** box (one `name=value` per line, for an ffmpeg option the
 encoder lists) and **Reset to defaults**. **Test settings** encodes one second with the current settings,
-as Start will, and reports whether they work. A value the encoder refuses is shown in the window, and the
-pack does not start until it is fixed.
+as Start will, and reports whether they work; choosing another ffmpeg clears that result. A value the encoder
+refuses is shown in the window, and the pack does not start until it is fixed. The Extra options box refuses
+options that could move keyframes, read or write files, or set rate control, quality, size, colour or bit depth,
+and a dictionary option takes only the picture and speed keys InterDVD allows for that encoder
+(`crates/dvd-transcode/src/encoder_param_allow_list.rs`).
 
 Command line: `dvd-packer-cli pack <disc> -o out.mkv --preset fast-hevc-hardware` (`--help` lists every
 option; the work folder is `out.work` next to the output unless `--work <folder>` is given;
@@ -84,7 +89,8 @@ Encoders and advanced options on the command line:
 - `pack --video-codec <name>` takes a name from that list, e.g. `svt-av1` or `hevc-nvenc`.
 - `pack --list-encoder-options <codec>` (or `all`) lists an encoder's advanced options, with their IDs and ranges.
 - `pack ... --encoder-option ID=VALUE` sets one (repeatable). `--encoder-option ffmpeg:NAME=VALUE` passes an
-  ffmpeg option the encoder lists. A bad ID or value stops the command before the pack starts.
+  ffmpeg option the encoder lists, within the same limits as the Extra options box. A bad ID or value stops the
+  command before the pack starts.
 
 ## Playing
 

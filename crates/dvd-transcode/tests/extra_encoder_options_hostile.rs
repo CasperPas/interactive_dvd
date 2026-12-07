@@ -48,7 +48,9 @@ fn names_that_move_keyframes_are_refused() {
         for codec in [VideoCodec::X265, VideoCodec::HevcNvenc, VideoCodec::SvtAv1] {
             let err = extra(codec, name, "1").expect_err(name);
             assert!(
-                err.contains("keyframes") || err.contains("open GOP"),
+                err.contains("keyframes")
+                    || err.contains("open GOP")
+                    || err.contains("own arguments"),
                 "{name}: {err}"
             );
         }
@@ -146,26 +148,70 @@ fn options_that_interdvd_sets_cannot_be_repeated() {
 #[test]
 fn dictionary_values_cannot_hide_a_second_option() {
     let cases: &[(&str, &str, &str)] = &[
-        ("x265-params", "keyint=5", "keyint is refused"),
-        ("x265-params", "min-keyint=5", "min-keyint is refused"),
-        ("x265-params", "open-gop=1", "open-gop"),
-        ("x265-params", "scenecut=0", "scenecut is refused"),
-        ("x265-params", "intra-refresh=1", "intra-refresh is refused"),
-        ("x265-params", "pass=2", "pass is refused"),
-        ("x265-params", "stats=a", "stats is refused"),
-        ("x265-params", "csv=a", "csv is refused"),
-        ("x265-params", "qpfile=a", "qpfile is refused"),
-        ("x265-params", "dump=1", "dump is refused"),
-        ("x265-params", "recon-file=a", "recon-file is refused"),
-        ("x264-params", "keyint=5", "keyint is refused"),
-        ("svtav1-params", "keyint=-1", "keyint is refused"),
+        (
+            "x265-params",
+            "keyint=5",
+            "keyint is not one InterDVD allows",
+        ),
+        (
+            "x265-params",
+            "min-keyint=5",
+            "min-keyint is not one InterDVD allows",
+        ),
+        (
+            "x265-params",
+            "open-gop=1",
+            "open-gop is not one InterDVD allows",
+        ),
+        (
+            "x265-params",
+            "scenecut=0",
+            "scenecut is not one InterDVD allows",
+        ),
+        (
+            "x265-params",
+            "intra-refresh=1",
+            "intra-refresh is not one InterDVD allows",
+        ),
+        ("x265-params", "pass=2", "pass is not one InterDVD allows"),
+        ("x265-params", "stats=a", "stats is not one InterDVD allows"),
+        ("x265-params", "csv=a", "csv is not one InterDVD allows"),
+        (
+            "x265-params",
+            "qpfile=a",
+            "qpfile is not one InterDVD allows",
+        ),
+        ("x265-params", "dump=1", "dump is not one InterDVD allows"),
+        (
+            "x265-params",
+            "recon-file=a",
+            "recon-file is not one InterDVD allows",
+        ),
+        (
+            "x264-params",
+            "keyint=5",
+            "keyint is not one InterDVD allows",
+        ),
+        (
+            "svtav1-params",
+            "keyint=-1",
+            "keyint is not one InterDVD allows",
+        ),
         (
             "svtav1-params",
             "irefresh-type=2",
-            "irefresh-type is refused",
+            "irefresh-type is not one InterDVD allows",
         ),
-        ("svtav1-params", "stat-file=a", "stat-file is refused"),
-        ("x265-params", "aq-mode=3:keyint=2", "keyint is refused"),
+        (
+            "svtav1-params",
+            "stat-file=a",
+            "stat-file is not one InterDVD allows",
+        ),
+        (
+            "x265-params",
+            "aq-mode=3:keyint=2",
+            "keyint is not one InterDVD allows",
+        ),
         ("x265-params", "aq-mode=3:aq-mode=2", "given twice"),
         ("x265-params", "aq-mode=\"3\"", "quotes"),
         ("x265-params", "aq-mode=3\\:keyint=5", "quotes"),
@@ -215,14 +261,7 @@ fn dictionary_keys_already_set_by_a_managed_option_are_refused() {
 fn safe_extra_options_are_accepted_and_written_once() {
     assert!(extra(VideoCodec::SvtAv1, "threads", "4").is_ok());
     assert!(extra(VideoCodec::SvtAv1, "bf", "2").is_ok());
-    assert!(
-        extra(
-            VideoCodec::X265,
-            "x265-params",
-            "rc-lookahead=20:psy-rd=2.0,1.0"
-        )
-        .is_ok()
-    );
+    assert!(extra(VideoCodec::X265, "x265-params", "ref=3:psy-rd=2.0").is_ok());
     let v = settings(
         VideoCodec::SvtAv1,
         &[("ffmpeg:svtav1-params", "tile-rows=1")],
@@ -264,4 +303,169 @@ fn dictionary_keys_that_read_files_are_refused() {
             "{option}={value}"
         );
     }
+}
+
+#[test]
+fn review_bypasses_of_the_option_refusals_are_refused() {
+    // Each line was accepted before the dictionary allow-list and the flag table were extended.
+    let cases: &[(VideoCodec, &str, &str, &str)] = &[
+        (
+            VideoCodec::X264,
+            "x264-params",
+            "opencl=1:opencl-clbin=cache.bin",
+            "opencl is not one",
+        ),
+        (
+            VideoCodec::X265,
+            "x265-params",
+            "film-grain=grain.tbl",
+            "film-grain is not one",
+        ),
+        (
+            VideoCodec::HevcQsv,
+            "qsv_params",
+            "gop_size=1",
+            "not a dictionary InterDVD allows",
+        ),
+        (
+            VideoCodec::SvtAv1,
+            "svtav1-params",
+            "crf=60",
+            "crf is not one",
+        ),
+        (
+            VideoCodec::SvtAv1,
+            "svtav1-params",
+            "preset=13",
+            "preset is not one",
+        ),
+        (
+            VideoCodec::SvtAv1,
+            "svtav1-params",
+            "rc=1:tbr=200",
+            "rc is not one",
+        ),
+        (VideoCodec::X265, "x265-params", "crf=50", "crf is not one"),
+        (VideoCodec::Vp9, "speed", "6", "speed is refused"),
+        (VideoCodec::Vp9, "quality", "best", "quality is refused"),
+        (
+            VideoCodec::HevcNvenc,
+            "highbitdepth",
+            "1",
+            "highbitdepth is refused",
+        ),
+        (VideoCodec::HevcAmf, "preset", "speed", "preset is refused"),
+        (VideoCodec::HevcAmf, "bitdepth", "10", "bitdepth is refused"),
+        (
+            VideoCodec::HevcAmf,
+            "skip_frame",
+            "1",
+            "skip_frame is refused",
+        ),
+        (
+            VideoCodec::HevcQsv,
+            "skip_frame",
+            "1",
+            "skip_frame is refused",
+        ),
+        (VideoCodec::SvtAv1, "dolbyvision", "1", "colour or HDR"),
+        (VideoCodec::Ffv1, "qtable", "1", "quality"),
+    ];
+    for (codec, name, value, expect) in cases {
+        let err = extra(*codec, name, value).expect_err(&format!("{name}={value}"));
+        assert!(
+            err.contains(expect),
+            "{name}={value} on {}: {err}",
+            codec.name()
+        );
+    }
+}
+
+#[test]
+fn dictionary_names_other_than_the_encoders_own_are_refused() {
+    for (codec, name) in [
+        (VideoCodec::X265, "svtav1-params"),
+        (VideoCodec::SvtAv1, "x265-params"),
+        (VideoCodec::X264, "x265-params"),
+        (VideoCodec::X265, "x265_params"),
+        (VideoCodec::HevcNvenc, "x265-params"),
+        (VideoCodec::Vp9, "ts-parameters"),
+    ] {
+        let err = extra(codec, name, "ref=3").expect_err(name);
+        assert!(
+            err.contains("is not a dictionary InterDVD allows"),
+            "{name} on {}: {err}",
+            codec.name()
+        );
+    }
+}
+
+#[test]
+fn every_allowed_dictionary_key_is_accepted_for_its_encoder() {
+    use dvd_transcode::encoder_param_allow_list::allowed_dictionary;
+    for codec in VideoCodec::ALL {
+        let Some((option, keys)) = allowed_dictionary(codec) else {
+            continue;
+        };
+        for (key, sample) in keys {
+            let value = format!("{key}={sample}");
+            assert!(
+                extra(codec, option, &value).is_ok(),
+                "{option}={value} on {} was refused",
+                codec.name()
+            );
+        }
+    }
+}
+
+#[test]
+fn keys_that_move_keyframes_rates_files_or_colour_are_not_allowed() {
+    use dvd_transcode::encoder_param_allow_list::allowed_dictionary;
+    let forbidden = [
+        "keyint",
+        "min-keyint",
+        "scenecut",
+        "open-gop",
+        "no-open-gop",
+        "intra-refresh",
+        "irefresh-type",
+        "scd",
+        "pred-struct",
+        "rc",
+        "crf",
+        "qp",
+        "bitrate",
+        "vbv-maxrate",
+        "preset",
+        "tune",
+        "log-level",
+        "film-grain",
+        "lookahead",
+        "rc-lookahead",
+        "pass",
+        "stats",
+        "zones",
+        "input-depth",
+        "output-depth",
+        "colorprim",
+        "transfer",
+        "colormatrix",
+        "sar",
+        "fps",
+        "frames",
+        "opencl",
+        "opencl-clbin",
+        "threads",
+    ];
+    for codec in [VideoCodec::SvtAv1, VideoCodec::X265, VideoCodec::X264] {
+        let (option, keys) = allowed_dictionary(codec).expect("encoder with a dictionary");
+        for key in forbidden {
+            assert!(
+                !keys.iter().any(|(k, _)| *k == key),
+                "{key} is allowed for {option}"
+            );
+        }
+    }
+    assert!(allowed_dictionary(VideoCodec::HevcQsv).is_none());
+    assert!(allowed_dictionary(VideoCodec::Av1Nvenc).is_none());
 }

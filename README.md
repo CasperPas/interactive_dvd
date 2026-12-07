@@ -137,7 +137,7 @@ cargo run --release -p dvd-packer-cli -- pack --list-presets
 |---|---|
 | `--preset` | `archival-av1` (SVT-AV1 CRF 24, 10-bit, default), `fast-hevc-hardware` (first working NVENC, QSV, AMF or VideoToolbox HEVC encoder, CRF 24, bwdif), `balanced-upscale` (SVT-AV1 CRF 24, 10-bit, bwdif, 1080 lines) |
 | `--video-codec` | override, by the name `pack --list-encoders` shows (e.g. `svt-av1`, `hevc-nvenc`, `av1-amf`, `x265`) |
-| `--encoder-option` | advanced option of the chosen encoder, `ID=VALUE` (repeatable); `ffmpeg:NAME=VALUE` passes an extra ffmpeg option the encoder lists |
+| `--encoder-option` | advanced option of the chosen encoder, `ID=VALUE` (repeatable); `ffmpeg:NAME=VALUE` passes an extra ffmpeg option the encoder lists, within the limits of the Extra options box (see [docs/user-guide.md](docs/user-guide.md)) |
 | `--list-encoders`, `--list-presets` | print the encoders with their test result, or the presets this ffmpeg can use, and exit (`pack --list-encoders`) |
 | `--list-encoder-options [CODEC]` | the advanced options of one encoder, or of every encoder with `all` (`pack --list-encoder-options svt-av1`) |
 | `--quality`, `--speed` | CRF / constant quality; encoder speed preset |

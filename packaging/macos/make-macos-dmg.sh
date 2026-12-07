@@ -260,7 +260,8 @@ slice() {
     esac
     rm -rf "$out" && mkdir -p "$out/bin"
     out=$(cd "$out" && pwd -P)
-    (cd "$ROOT" && cargo build --release --locked --target "$target" \
+    # The programs are copied from $ROOT/target, so cargo must not put them elsewhere.
+    (cd "$ROOT" && CARGO_TARGET_DIR="$ROOT/target" cargo build --release --locked --target "$target" \
         -p dvd-player -p dvd-packer-gui -p dvd-packer-cli)
     for b in "${BINS[@]}"; do cp "$ROOT/target/$target/release/$b" "$out/bin/"; done
     collect_libs "$prefix" "$out/lib" "$out/LIBRARIES.tsv" "$(real_path "$prefix/lib/libmpv.2.dylib")"

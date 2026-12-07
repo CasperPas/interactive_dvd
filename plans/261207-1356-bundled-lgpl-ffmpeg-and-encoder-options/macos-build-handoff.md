@@ -13,7 +13,7 @@ The branch exists on the Windows PC. It must be pushed first (done from the PC, 
 
 ```sh
 git fetch origin && git switch feat/bundled-lgpl-ffmpeg && git pull
-git log -1 --format=%s        # expect: build: make an LGPL FFmpeg 9.1 for the packages (or a later commit)
+git log --oneline -5   # must list: fix(packer): resume old packs and tighten encoder options
 ```
 
 ## 1. Tools (once)
@@ -25,7 +25,11 @@ Expected: Xcode command line tools (`xcode-select -p` prints a path), Rust (`car
 xcode-select --install          # only if xcode-select -p printed nothing
 brew install cmake ninja nasm pkg-config gnupg meson libass dav1d bash
 python3 -m pip install jinja2   # if pip refuses (externally managed Python): add --break-system-packages
+cargo install cargo-about --locked --features cli   # step 6 needs it (license notices); about 5 minutes
 ```
+
+The scripts also use tools the command line tools and macOS provide: `git`, `perl`, `curl`, `make`, `tar`, `strings`,
+`otool`, `install_name_tool`, `vtool`, `lipo`, `codesign`, `hdiutil`, `sips`, `iconutil`, `plutil`.
 
 The FFmpeg build uses `gpg` to check FFmpeg's release signature: it must print
 `FFmpeg 9.1: PGP signature good` during step 4. `bash --version` on the Mac may be an older 3.2: run the
@@ -37,7 +41,7 @@ scripts with `bash` from Homebrew (`/opt/homebrew/bin/bash`) if a step reports a
 cargo test --workspace
 ```
 
-Expected last lines: `test result: ok.` and no `FAILED`. The count is 304 passed (the Windows count; the
+Expected last lines: `test result: ok.` and no `FAILED`. The count is 322 passed (the Windows count; the
 Mac count may differ slightly by platform-specific tests).
 
 ## 3. libmpv (skip if `$HOME/libmpv/lib/libmpv.2.dylib` exists and `tools/make-lgpl-libmpv.sh` has not changed)
@@ -125,6 +129,12 @@ Then, with Homebrew's ffmpeg out of the way (`brew unlink ffmpeg`; put it back a
 ## When a step fails
 
 - Step 1 `brew install` fails for one formula: install that formula alone, then repeat the step.
+- Clean retry of step 3 (libmpv): `rm -rf "$HOME/libmpv" "$HOME/libmpv-src"`, then step 3 again.
+- Clean retry of step 4 (FFmpeg): `IDVD_FFMPEG_FRESH=1 bash tools/make-lgpl-ffmpeg.sh native "$HOME/idvd-ffmpeg"`
+  removes the build folder `$HOME/ffmpeg-build-native` and the old install first. Or delete `$HOME/idvd-ffmpeg` and
+  `$HOME/ffmpeg-build-native` by hand. `$HOME/ffmpeg-downloads` (the hash-checked sources) may stay. A changed script or
+  pin rebuilds by itself, so a fix to the script needs no deletion; a rerun of the same command is enough.
+- Step 5 or 6 (the `.dmg`): rerun the same command; the slice folder is replaced each time.
 - Step 3 or 4 fails in configure with `not found` or `pkg-config`: the message names the missing tool or
   library. Install it with Homebrew, then rerun the same command (finished parts are kept).
 - Step 4 `signature does not verify` or `signing key ... is not`: stop. Do not change the pins or skip the check.

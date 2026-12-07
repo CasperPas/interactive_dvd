@@ -231,5 +231,7 @@ jobs:
           ffmpeg-sources-9.1.tar.xz, attached to this release. libmpv ships as a separate LGPL
           library that can be replaced; see the licence folder in each package.
           EOF
+          # Only the package files: the download also holds artifact folders (slices, FFmpeg bundles).
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
-            --title "InterDVD $TAG" --notes-file notes.md dist/*
+            --title "InterDVD $TAG" --notes-file notes.md \
+            dist/*.zip dist/*.msi dist/*.dmg dist/*.AppImage dist/ffmpeg-sources-*.tar.xz

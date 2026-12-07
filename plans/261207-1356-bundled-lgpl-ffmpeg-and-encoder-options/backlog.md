@@ -86,3 +86,7 @@ Open issues that do not block the phase they were found in.
 - **Corpus tests and non-DVD entries.** `corpus_consistency` and `corpus_decode` fail on a folder that also holds a non-DVD ISO (`NEF Beginner Multi-ROM.iso`, "no VIDEO_TS directory"). They pass when the folder holds only the disc. The tests should skip or report such entries, not fail the run.
 - **GUI cancel logs one more segment start.** After "cancel requested" the log can show `encoding <segment>` before "pack ended". ffmpeg was stopped and none was left, but the segment start is logged after the request.
 - **Default-folder packages.** Rebuilt with the fixed `-OutDir` handling. Their hashes were not taken here: the Bash hook blocks `dist`, and the acceptance copies came from the same script run with `-OutDir`.
+
+## Review follow-up (code review 2026-12-08)
+
+- **Linux ffmpeg needs the host's libva.** `--enable-vaapi` links libva from the build host, the checks accept it from `/usr/lib`, and the lookup never falls back, so on a system without libva packing fails altogether. Fix: ship libva and libdrm in the bundle's `lib`, or leave VAAPI out. Not changed; inferred from the scripts, not run on Linux.

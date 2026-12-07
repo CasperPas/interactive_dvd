@@ -24,6 +24,10 @@ use crate::parallel_work::run_indexed;
 
 /// Time limit of each probe run (the encode and the frame check).
 pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// Time limit of each run of [`probe_settings`]. The settings may be a slow
+/// preset (SVT-AV1 preset 0 takes several seconds per second of picture on
+/// a slow CPU), so they get more time than the detection's default probe.
+pub const SETTINGS_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 /// Probes running at the same time.
 pub const PROBE_THREADS: usize = 4;
 /// Test picture: 720x480, 25 frames a second, one second long.
@@ -63,7 +67,7 @@ pub fn probe_settings(
     if settings.ten_bit && !settings.codec.spec().supports(true) {
         return Ok(Verdict::Refused("this encoder has no 10-bit output".into()));
     }
-    probe_one(tools, settings, cancel)
+    probe_one(tools, settings, cancel, SETTINGS_PROBE_TIMEOUT)
 }
 
 fn probe_codec(
@@ -78,9 +82,14 @@ fn probe_codec(
             ten_bit: why,
         });
     }
-    let eight_bit = probe_one(tools, &default_settings(codec, false), cancel)?;
+    let eight_bit = probe_one(
+        tools,
+        &default_settings(codec, false),
+        cancel,
+        PROBE_TIMEOUT,
+    )?;
     let ten_bit = if codec.spec().supports(true) {
-        probe_one(tools, &default_settings(codec, true), cancel)?
+        probe_one(tools, &default_settings(codec, true), cancel, PROBE_TIMEOUT)?
     } else {
         Verdict::Refused("this encoder has no 10-bit output".into())
     };
@@ -100,11 +109,12 @@ fn default_settings(codec: VideoCodec, ten_bit: bool) -> VideoSettings {
     }
 }
 
-/// One test encode with `settings`.
+/// One test encode with `settings`; each of its two runs gets `limit`.
 fn probe_one(
     tools: &FfmpegTools,
     settings: &VideoSettings,
     cancel: &CancelToken,
+    limit: std::time::Duration,
 ) -> Result<Verdict> {
     let codec = settings.codec;
     let dir = std::env::temp_dir();
@@ -121,23 +131,18 @@ fn probe_one(
         &encode_args(settings, &out),
         &dir,
         cancel,
-        Some(PROBE_TIMEOUT),
+        Some(limit),
     ) {
         Ok(_) => {}
         Err(TranscodeError::Cancelled) => return Err(TranscodeError::Cancelled),
         Err(e) => return Ok(Verdict::Refused(verdict_text(&e))),
     };
-    let frames = match run_capture_limited(
-        &tools.ffprobe,
-        &frame_args(&out),
-        &dir,
-        cancel,
-        Some(PROBE_TIMEOUT),
-    ) {
-        Ok(text) => parse_frames(&String::from_utf8_lossy(&text)),
-        Err(TranscodeError::Cancelled) => return Err(TranscodeError::Cancelled),
-        Err(e) => return Ok(Verdict::Refused(verdict_text(&e))),
-    };
+    let frames =
+        match run_capture_limited(&tools.ffprobe, &frame_args(&out), &dir, cancel, Some(limit)) {
+            Ok(text) => parse_frames(&String::from_utf8_lossy(&text)),
+            Err(TranscodeError::Cancelled) => return Err(TranscodeError::Cancelled),
+            Err(e) => return Ok(Verdict::Refused(verdict_text(&e))),
+        };
     Ok(judge_frames(&frames))
 }
 

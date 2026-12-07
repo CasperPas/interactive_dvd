@@ -162,17 +162,25 @@ fn stderr_tail(stderr: Option<impl Read>) -> String {
     let Some(err) = stderr else {
         return String::new();
     };
-    let mut lines = VecDeque::with_capacity(STDERR_TAIL);
-    for line in BufReader::new(err)
-        .lines()
-        .map_while(std::result::Result::ok)
-    {
-        if lines.len() == STDERR_TAIL {
-            lines.pop_front();
+    tail_of_lines(
+        BufReader::new(err)
+            .lines()
+            .map_while(std::result::Result::ok),
+    )
+}
+
+/// The last [`STDERR_TAIL`] lines that are not SVT-AV1's `Svt[info]` banner
+/// and statistics lines (it prints about twenty of them even at error level,
+/// and they would hide the message that says why the encode failed).
+fn tail_of_lines(lines: impl Iterator<Item = String>) -> String {
+    let mut tail = VecDeque::with_capacity(STDERR_TAIL);
+    for line in lines.filter(|l| !l.starts_with("Svt[info]")) {
+        if tail.len() == STDERR_TAIL {
+            tail.pop_front();
         }
-        lines.push_back(line);
+        tail.push_back(line);
     }
-    Vec::from(lines).join(" | ")
+    Vec::from(tail).join(" | ")
 }
 
 fn process_error(program: &Path, status: &str, detail: String) -> TranscodeError {
@@ -189,4 +197,29 @@ fn tool_name(program: &Path) -> String {
         || program.display().to_string(),
         |s| s.to_string_lossy().into_owned(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn svt_info_lines_do_not_fill_the_error_tail() {
+        let mut lines: Vec<String> = (0..30).map(|i| format!("Svt[info]: banner {i}")).collect();
+        lines.insert(3, "[libsvtav1 @ 0x1] Error parsing option x".to_owned());
+        lines.push("[libsvtav1 @ 0x1] Error initializing the encoder".to_owned());
+        let tail = tail_of_lines(lines.into_iter());
+        assert_eq!(
+            tail,
+            "[libsvtav1 @ 0x1] Error parsing option x | [libsvtav1 @ 0x1] Error initializing the encoder"
+        );
+    }
+
+    #[test]
+    fn tail_keeps_the_last_lines_only() {
+        let lines = (0..20).map(|i| format!("line {i}"));
+        let tail = tail_of_lines(lines);
+        assert!(tail.starts_with("line 8 | "), "{tail}");
+        assert!(tail.ends_with("line 19"), "{tail}");
+    }
 }

@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::encode_settings::VideoCodec;
-use crate::encoder_options::{EXTRA_PREFIX, PARAM_OPTIONS};
+use crate::encoder_options::EXTRA_PREFIX;
+use crate::encoder_param_allow_list::allowed_dictionary;
 use crate::encoder_reserved_names::ReservedNames;
 use crate::extra_option_refusals::{GENERIC_OPTIONS, normalize, refusal_reason};
 
@@ -21,6 +22,11 @@ pub fn extra_key(name: &str) -> String {
 
 /// Checks one extra option. `help` is the set of option names
 /// `ffmpeg -h encoder=` lists for the encoder, when it has been read.
+///
+/// A name InterDVD writes itself is reported as such first. A dictionary
+/// option (any name with `param` in it) must be the encoder's own dictionary
+/// and only its allowed keys pass ([`check_params`]). Other names pass only
+/// when they are not refused by name and, with `help`, the encoder lists them.
 pub fn check_extra_option(
     codec: VideoCodec,
     name: &str,
@@ -29,20 +35,19 @@ pub fn check_extra_option(
 ) -> Result<(), String> {
     check_name_shape(name)?;
     let norm = normalize(name);
-    if let Some(why) = refusal_reason(&norm) {
-        return Err(format!("{name} is refused: {why}"));
-    }
-    check_value_shape(name, value)?;
     let reserved = ReservedNames::of(codec);
-    if let Some(option) = PARAM_OPTIONS.iter().find(|o| **o == name) {
-        let managed = reserved.param_keys.get(option).cloned().unwrap_or_default();
-        return check_params(option, value, &managed);
+    if norm.contains("param") {
+        return check_dictionary_option(codec, name, value, &reserved);
     }
     if let Some(by) = reserved.flags.get(&norm) {
         return Err(format!(
             "{name} is set by {by}; change that setting instead"
         ));
     }
+    if let Some(why) = refusal_reason(&norm) {
+        return Err(format!("{name} is refused: {why}"));
+    }
+    check_value_shape(name, value)?;
     if let Some(listed) = help {
         let known = listed.iter().any(|h| normalize(h) == norm);
         if !known && !GENERIC_OPTIONS.contains(&norm.as_str()) {
@@ -135,14 +140,40 @@ fn check_value_shape(name: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A dictionary option: only the encoder's own (`svtav1-params` for SVT-AV1,
+/// `x265-params`, `x264-params`), and its value passes [`check_params`].
+fn check_dictionary_option(
+    codec: VideoCodec,
+    name: &str,
+    value: &str,
+    reserved: &ReservedNames,
+) -> Result<(), String> {
+    let Some((own, keys)) = allowed_dictionary(codec) else {
+        return Err(format!(
+            "{name} is not a dictionary InterDVD allows for {}",
+            codec.name()
+        ));
+    };
+    if name != own {
+        return Err(format!(
+            "{name} is not a dictionary InterDVD allows for {}; the one it takes is {own}",
+            codec.name()
+        ));
+    }
+    let managed = reserved.param_keys.get(own).cloned().unwrap_or_default();
+    check_params(own, value, &managed, keys)
+}
+
 /// A `key=value:key=value` dictionary: no quotes or backslashes (they could
-/// escape the separators), each key and value plain, no key refused or
-/// already set by InterDVD (`managed` maps those keys to what sets them),
-/// and no key twice.
+/// escape the separators), each key and value plain, no key set by InterDVD
+/// or an Advanced option (`managed` maps those keys to what sets them), only
+/// keys in `allowed` (see [`crate::encoder_param_allow_list`]), and no key
+/// twice.
 pub fn check_params(
     option: &str,
     value: &str,
     managed: &BTreeMap<String, String>,
+    allowed: &[(&str, &str)],
 ) -> Result<(), String> {
     if value
         .chars()
@@ -177,12 +208,14 @@ pub fn check_params(
             ));
         }
         let norm = normalize(key);
-        if let Some(why) = refusal_reason(&norm) {
-            return Err(format!("{option}: {key} is refused: {why}"));
-        }
         if let Some(by) = managed.get(&norm) {
             return Err(format!(
                 "{option}: {key} is set by {by}; change that setting instead"
+            ));
+        }
+        if !allowed.iter().any(|(allowed_key, _)| *allowed_key == key) {
+            return Err(format!(
+                "{option}: {key} is not one InterDVD allows for this encoder"
             ));
         }
         if !seen.insert(norm) {

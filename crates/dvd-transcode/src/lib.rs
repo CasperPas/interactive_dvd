@@ -29,6 +29,7 @@ pub mod encoder_catalog;
 pub mod encoder_option_spec;
 pub mod encoder_option_table;
 pub mod encoder_options;
+pub mod encoder_param_allow_list;
 pub mod encoder_probe;
 mod encoder_reserved_names;
 mod encoder_table_hardware;
@@ -72,7 +73,7 @@ pub mod vobsub_pair;
 
 pub use encode_presets::{Preset, check_settings, check_settings_probed};
 pub use encode_settings::{AudioCodec, AudioSettings, Deinterlace, VideoCodec, VideoSettings};
-pub use encoder_probe::PROBE_TIMEOUT;
+pub use encoder_probe::{PROBE_TIMEOUT, SETTINGS_PROBE_TIMEOUT};
 pub use encoder_verdict::{EncoderProbe, Verdict};
 pub use error::{Result, TranscodeError};
 pub use ffmpeg_locator::{FfmpegTools, ToolSource};

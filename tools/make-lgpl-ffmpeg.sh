@@ -22,7 +22,8 @@
 #   IDVD_FFMPEG_CPUS          whole CPUs the image build and the build container may use (default: no limit)
 #   IDVD_FFMPEG_MEMORY        memory limit, e.g. 8g; swap is limited to the same value (default: no limit)
 #   IDVD_FFMPEG_CPU_SHARES    relative CPU weight (default: docker's default)
-#   IDVD_FFMPEG_FRESH=1       remove the build-state volume first (clean rebuild)
+#   IDVD_FFMPEG_FRESH=1       clean rebuild: removes the build-state volume (win64, Linux) or the macOS build folder first
+#   (a changed pin or script rebuilds by itself; see build_key)
 #   JOBS                      parallel make jobs (default: CPUs)
 #
 # Status: the win64 and Linux x86_64 bundles were built from the pinned source archive and passed
@@ -33,7 +34,6 @@ set -euo pipefail
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 . "$TOOLS/ffmpeg-pins.sh"
 
-TARGET=${1:?usage: make-lgpl-ffmpeg.sh win64|native PREFIX | source-archive OUT.tar.xz}
 JOBS=${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
 IMAGE=${IDVD_FFMPEG_IMAGE:-idvd-ffmpeg-builder}
 MINGW=x86_64-w64-mingw32
@@ -203,9 +203,23 @@ make_source_archive() { # out.tar.xz
 
 # ---------------------------------------------------------------- build (in the image, or on macOS)
 
+# Build stamps: a build step is skipped only when its stamp exists, and a stamp's name holds this
+# key, a hash of the pins, this script and the builder image's Dockerfile. A changed pin or script
+# therefore rebuilds what it changes; an unchanged one is reused.
+build_key() { # tools-dir
+    cat "$1/ffmpeg-pins.sh" "$1/make-lgpl-ffmpeg.sh" "$1/ffmpeg-win64.Dockerfile" |
+        if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -c1-16
+}
+
+# The stamp file of build step NAME in DEPS for KEY.
+stamp_path() { # deps key name
+    echo "$1/.built-$3-$2"
+}
+
 build_bundle() { # target name downloads-dir work-dir prefix
     local target=$1 name=$2 dl=$3 work=$4 prefix=$5
-    local deps=$work/deps src=$work/src hwdeps=0
+    local deps=$work/deps src=$work/src hwdeps=0 key
+    key=$(build_key "$TOOLS")
     # Hardware-encoder libraries (NVENC headers, libvpl) are built for Windows and Linux only.
     if [ "$target" = win64 ] || [ "$(uname -s)" != Darwin ]; then hwdeps=1; fi
     local cross="" cc=cc cxx=c++ libvpx_target
@@ -271,7 +285,7 @@ EOF
 
     export PKG_CONFIG_PATH="$deps/lib/pkgconfig:$deps/lib64/pkgconfig"
     mkdir -p "$deps" "$src"
-    stamp_of() { echo "$deps/.built-$1"; }
+    stamp_of() { stamp_path "$deps" "$key" "$1"; }
     unpack() { # archive dir: a fresh source tree under src/
         rm -rf "$src/$2"; mkdir -p "$src/$2"
         tar -xf "$dl/$1" -C "$src/$2" --strip-components=1
@@ -362,6 +376,8 @@ EOF
     echo "== FFmpeg $FFMPEG_VERSION ($name)"
     local ff=$src/ffmpeg
     if [ ! -f "$(stamp_of ffmpeg)" ]; then
+        # The install tree of an earlier build (other pins or flags) must not survive into this one.
+        rm -rf "$prefix"
         unpack "ffmpeg-$FFMPEG_VERSION.tar.xz" ffmpeg
         (cd "$ff" && LDFLAGS="$ff_env_ldflags" LDEXEFLAGS="$ff_env_ldexeflags" ./configure --prefix="$prefix" \
             --enable-shared --disable-static --disable-autodetect --disable-network \
@@ -426,7 +442,7 @@ build_in_image() { # target prefix downloads-dir
         "$b/svt-av1-v$SVT_AV1_VERSION.tar.gz" "$b/libvpx-v$LIBVPX_VERSION.tar.gz" \
         "$b/opus-$OPUS_VERSION.tar.gz" "$b/nv-codec-headers-$NV_CODEC_HEADERS_VERSION.tar.gz" \
         "$b/libvpl-v$LIBVPL_VERSION.tar.gz" "$b/dav1d-$DAV1D_VERSION.tar.gz" "$b/amf-include" "$b/licences" \
-        -C "$TOOLS/.." tools/make-lgpl-ffmpeg.sh tools/ffmpeg-pins.sh tools/check-lgpl-ffmpeg.sh \
+        -C "$TOOLS/.." tools/make-lgpl-ffmpeg.sh tools/ffmpeg-pins.sh tools/ffmpeg-win64.Dockerfile tools/check-lgpl-ffmpeg.sh \
       | "${DOCKER[@]}" run --rm -i --name "idvd-ffmpeg-build-$target" --label "$LABEL" ${LIMITS[@]+"${LIMITS[@]}"} \
           -v "$vol:/work/build" -e IDVD_FFMPEG_IN_CONTAINER=1 -e JOBS="$JOBS" \
           "$IMAGE" sh -c "set -e; mkdir -p /work/in /work/out; tar -C /work/in -xf -; \
@@ -450,6 +466,7 @@ in_container() { # target prefix
 }
 
 main() {
+    TARGET=${1:?usage: make-lgpl-ffmpeg.sh win64|native PREFIX | source-archive OUT.tar.xz}
     case "$TARGET" in
         source-archive)
             make_source_archive "$(cd "$(dirname "${2:?usage: make-lgpl-ffmpeg.sh source-archive OUT.tar.xz}")" && pwd)/$(basename "$2")"
@@ -495,6 +512,7 @@ main() {
 
     # macOS: built on the host with Homebrew build tools. Not verified (no Mac here).
     local work=${IDVD_FFMPEG_WORK:-$parent/ffmpeg-build-native}
+    if [ "${IDVD_FFMPEG_FRESH:-}" = 1 ]; then rm -rf "$work"; fi
     prepare_downloads "$dl"
     verify_ffmpeg_signature "$dl"
     extract_licences "$dl"
@@ -504,4 +522,7 @@ main() {
     echo "bundle: $prefix"
 }
 
-main "$@"
+# The stamp test sources this file to reach build_key and stamp_path without a build.
+if [ -z "${IDVD_FFMPEG_TEST_NO_MAIN:-}" ]; then
+    main "$@"
+fi

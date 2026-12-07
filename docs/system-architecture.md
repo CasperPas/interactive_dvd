@@ -125,8 +125,10 @@ Notes
   others still running. The CLI default work directory is `<output>.work`, as in the GUI.
 - Encoders are found per machine: each candidate gets a test encode (8-bit and 10-bit, time-limited and
   cancel-aware), and only the ones that pass are offered. Advanced encoder options are a checked list
-  (`encoder_option_table`); they become ffmpeg arguments, and extra ffmpeg options must be listed by ffmpeg
-  for the encoder. Settings with no advanced options fingerprint as before.
+  (`encoder_option_table`); they become ffmpeg arguments. Extra ffmpeg options must be listed by ffmpeg for the
+  encoder and pass the name rules (`extra_option_refusals`); a dictionary option (`svtav1-params`, `x265-params`,
+  `x264-params`) takes only the keys in `encoder_param_allow_list`, and every other dictionary is refused.
+  Settings with no advanced options fingerprint as before.
 - The ffmpeg binary and its version are not part of the encode fingerprint, so a finished encode made by one
   ffmpeg is reused by another when the settings, disc and sectors match. The fingerprint holds the settings, not the
   ffmpeg arguments an encoder gets for them, so a change to fixed arguments alone does not re-encode finished segments.

@@ -3,9 +3,9 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use dvd_transcode::{PackEvent, PackSummary, TranscodeError, check_structure};
+use dvd_transcode::{PackEvent, PackSummary, TranscodeError, VideoSettings, check_structure};
 
-use crate::advanced_choices::TestState;
+use crate::advanced_choices::{TestState, extra_text_of};
 use crate::app_state::{AppState, DiscStatus, JobStatus, ToolsStatus};
 use crate::loaded_data::ToolsInfo;
 use crate::settings_mapping::default_output;
@@ -59,6 +59,23 @@ impl AppState {
         }
     }
 
+    /// Makes `video` the settings of the window, with its Extra options text.
+    pub fn set_video(&mut self, video: VideoSettings) {
+        self.advanced_extra = extra_text_of(&video);
+        self.settings.video = Some(video);
+    }
+
+    /// The window now uses `ffmpeg` (`None`: the included copy, then PATH).
+    /// Returns the request number of the check that must follow; the earlier
+    /// check's result and the "Test settings" result are out of date.
+    pub fn ffmpeg_changed(&mut self, ffmpeg: Option<PathBuf>) -> u64 {
+        self.settings.ffmpeg = ffmpeg;
+        self.tools = ToolsStatus::Probing;
+        self.tools_request += 1;
+        self.settings_test = TestState::NotTested;
+        self.tools_request
+    }
+
     fn tools_probed(&mut self, result: Result<Box<ToolsInfo>, String>) {
         match result {
             Ok(info) => {
@@ -72,8 +89,16 @@ impl AppState {
                     }
                     if let Some((preset, video)) = info.default_preset() {
                         self.settings.preset = Some(preset.name().to_owned());
-                        self.settings.video = Some(video);
+                        self.set_video(video);
                     }
+                }
+                // A saved 10-bit choice the encoder cannot make is dropped, so the
+                // window does not show it ticked and disabled.
+                if let Some(video) = self.settings.video.as_mut()
+                    && video.ten_bit
+                    && !info.tools.ten_bit_usable(video.codec)
+                {
+                    video.ten_bit = false;
                 }
                 self.tools = ToolsStatus::Ready(info);
             }
@@ -120,7 +145,7 @@ impl AppState {
             return false;
         };
         let tracks = std::mem::take(&mut self.settings.audio.track_codecs);
-        self.settings.video = Some(video);
+        self.set_video(video);
         self.settings.audio = audio;
         self.settings.audio.track_codecs = tracks;
         self.settings.preset = Some(name.to_owned());

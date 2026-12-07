@@ -50,6 +50,10 @@ pub struct Worker {
     rx: Receiver<WorkerMessage>,
     wake: eframe::egui::Context,
     pack: Option<RunningPack>,
+    /// Stops the encoder detection and "Test settings" runs (ffmpeg is killed).
+    detect_cancel: CancelToken,
+    /// Threads of detection and "Test settings" runs; joined on shutdown.
+    detection: Vec<JoinHandle<()>>,
 }
 
 impl Worker {
@@ -60,6 +64,8 @@ impl Worker {
             rx,
             wake,
             pack: None,
+            detect_cancel: CancelToken::new(),
+            detection: Vec::new(),
         }
     }
 
@@ -72,11 +78,29 @@ impl Worker {
         });
     }
 
+    /// Like [`Self::spawn`], for work that ends when the window closes: the
+    /// thread is kept so shutdown can wait for it.
+    fn spawn_detection(
+        &mut self,
+        work: impl FnOnce(&CancelToken) -> WorkerMessage + Send + 'static,
+    ) {
+        self.detection.retain(|t| !t.is_finished());
+        let (tx, wake, cancel) = (
+            self.tx.clone(),
+            self.wake.clone(),
+            self.detect_cancel.clone(),
+        );
+        self.detection.push(std::thread::spawn(move || {
+            let _ = tx.send(work(&cancel));
+            wake.request_repaint();
+        }));
+    }
+
     /// "Test settings": the options are checked against the encoder and a
     /// test encode of these settings runs, as Start does before a pack.
-    pub fn test_settings(&self, tools: FfmpegTools, settings: VideoSettings) {
-        self.spawn(move || {
-            let outcome = run_settings_test(tools, &settings);
+    pub fn test_settings(&mut self, tools: FfmpegTools, settings: VideoSettings) {
+        self.spawn_detection(move |cancel| {
+            let outcome = run_settings_test(tools, &settings, cancel);
             WorkerMessage::SettingsTested { settings, outcome }
         });
     }
@@ -88,9 +112,9 @@ impl Worker {
         });
     }
 
-    pub fn probe_tools(&self, ffmpeg: Option<PathBuf>, request: u64) {
-        self.spawn(move || {
-            let result = ToolsInfo::probe(ffmpeg.as_deref()).map(Box::new);
+    pub fn probe_tools(&mut self, ffmpeg: Option<PathBuf>, request: u64) {
+        self.spawn_detection(move |cancel| {
+            let result = ToolsInfo::probe(ffmpeg.as_deref(), cancel).map(Box::new);
             WorkerMessage::ToolsProbed { request, result }
         });
     }
@@ -137,25 +161,33 @@ impl Worker {
         self.rx.try_iter().collect()
     }
 
-    /// Cancels a running pack and waits for it, so no ffmpeg outlives the
-    /// window.
+    /// Cancels the running pack and any detection or settings test, and waits
+    /// for them, so no ffmpeg outlives the window.
     pub fn shutdown(&mut self) {
+        self.detect_cancel.cancel();
         if let Some(p) = self.pack.take() {
             p.cancel.cancel();
             let _ = p.thread.join();
+        }
+        for thread in self.detection.drain(..) {
+            let _ = thread.join();
         }
     }
 }
 
 /// Checks the options of `settings` against the encoder's own option list,
 /// then runs a test encode of them. The message is the reason it failed.
-fn run_settings_test(mut tools: FfmpegTools, settings: &VideoSettings) -> Result<(), String> {
+fn run_settings_test(
+    mut tools: FfmpegTools,
+    settings: &VideoSettings,
+    cancel: &CancelToken,
+) -> Result<(), String> {
     let codec = settings.codec;
     tools
         .read_encoder_options(codec)
         .map_err(|e| e.to_string())?;
     validate_advanced(settings, tools.encoder_option_names(codec))?;
-    match probe_settings(&tools, settings, &CancelToken::new()).map_err(|e| e.to_string())? {
+    match probe_settings(&tools, settings, cancel).map_err(|e| e.to_string())? {
         Verdict::Usable => Ok(()),
         Verdict::Refused(why) => Err(format!(
             "ffmpeg {} cannot encode with these settings: {why}",

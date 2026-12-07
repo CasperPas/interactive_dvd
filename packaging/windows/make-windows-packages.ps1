@@ -69,7 +69,10 @@ Write-Host "Staging $Stage"
 if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
 New-Item -ItemType Directory -Force (Join-Path $Stage 'licenses/libmpv') | Out-Null
 New-Item -ItemType Directory -Force (Join-Path $Stage 'licenses/ffmpeg/gcc-runtime') | Out-Null
-$Release = Join-Path $Root 'target/release'
+# Where cargo really puts its output (CARGO_TARGET_DIR or a cargo config may move it); a fixed
+# path could package old programs.
+$Release = Join-Path (& cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json).target_directory 'release'
+if (-not (Test-Path $Release)) { throw "no release programs in $Release" }
 foreach ($b in $Bins) { Copy-Item (Join-Path $Release "$b.exe") $Stage }
 Copy-Item $Libmpv $Stage
 Copy-Item LICENSE, NOTICE $Stage
