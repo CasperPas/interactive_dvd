@@ -3,7 +3,8 @@
 //!
 //! Release builds on Windows are window applications (no console opens on
 //! double click); the log still reaches stderr when it is redirected, and a
-//! start-up error is also shown in a message box.
+//! start-up error is also shown in a message box on every platform, since a
+//! program started from Finder or a double click has no terminal to show it.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -35,8 +36,9 @@ fn main() -> anyhow::Result<()> {
 fn run() -> anyhow::Result<()> {
     player_log::init();
     let cli = CliOptions::try_parse().unwrap_or_else(|e| {
-        // Help, version and usage errors: no console in release builds.
-        if !cfg!(debug_assertions) {
+        // Windows release builds have no console, so help and usage text
+        // go to a dialog there; elsewhere it prints to the terminal.
+        if cfg!(windows) && !cfg!(debug_assertions) {
             rfd::MessageDialog::new()
                 .set_title("InterDVD Player")
                 .set_description(e.to_string())
@@ -51,9 +53,10 @@ fn run() -> anyhow::Result<()> {
     let lib_path = libmpv_locator::locate(cli.libmpv.as_deref()).map_err(|tried| {
         let list: Vec<String> = tried.iter().map(|p| p.display().to_string()).collect();
         anyhow!(
-            "libmpv ({}) not found; tried: {}. Put it next to the program, run tools/fetch-libmpv.ps1 (development) or pass --libmpv.",
+            "libmpv ({}) not found; tried: {}. Put it next to the program, {} or pass --libmpv.",
             libmpv_locator::LIBMPV_FILE,
-            list.join(", ")
+            list.join(", "),
+            libmpv_locator::BUILD_HINT
         )
     })?;
     let lib = MpvLibrary::load(&lib_path)?;
