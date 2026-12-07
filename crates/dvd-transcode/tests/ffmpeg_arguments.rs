@@ -140,7 +140,7 @@ fn final_mux_places_tracks_and_tags_them() {
     assert!(joined.contains("-disposition:s:0 0"));
     assert!(joined.contains("-attach mux/manifest.json -metadata:s:t:0 mimetype=application/json -metadata:s:t:0 filename=manifest.json"));
     assert!(!a.contains(&"-t".to_owned()));
-    assert!(joined.contains("-max_interleave_delta 0 -f matroska out.mkv.part"));
+    assert!(joined.contains("-f matroska out.mkv.part"));
     assert_eq!(a.last().map(String::as_str), Some("out.mkv.part"));
 }
 

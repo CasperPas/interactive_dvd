@@ -140,16 +140,6 @@ pub fn mux_args(plan: &MuxPlan, output: &str, headers_only: bool) -> Vec<String>
             ]);
         }
     }
-    // Interleave packets by timestamp alone, not by the default 10 s window of
-    // ffmpeg's muxer. With the default, a file's first block on disk can be an
-    // audio packet that starts later than the video; players then take that
-    // audio time as the file start and misplace seeks.
-    a.extend(strings(&[
-        "-max_interleave_delta",
-        "0",
-        "-f",
-        "matroska",
-        output,
-    ]));
+    a.extend(strings(&["-f", "matroska", output]));
     a
 }
