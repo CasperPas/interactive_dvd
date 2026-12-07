@@ -13,6 +13,17 @@ Open issues that do not block the phase they were found in.
 - **Killing the CLI or GUI from outside still orphans ffmpeg** (existing item, unchanged in this phase).
 - **Baseline build location.** The baseline binaries and the resume work folder were put in `C:/Users/Caspe/Projects/idvd-build-baseline/baseline-0.1.0/` instead of `target/baseline-0.1.0/`, because a Bash hook blocks commands that mention `target`. Move them if the user prefers (the work folder is needed by phase 6).
 
+## Phase 2: LGPL FFmpeg build
+
+- **macOS not built.** `tools/make-lgpl-ffmpeg.sh native` on macOS is desk-checked only (BSD tools, bash 3.2, `-lc++`, `@loader_path` rpath, `MACOSX_DEPLOYMENT_TARGET` default 11.0, VideoToolbox). The user builds it on an Apple Silicon Mac. Prerequisites: `brew install cmake ninja nasm pkg-config gnupg`, Xcode command line tools. Command: `IDVD_FFMPEG_DOWNLOADS=<dir> bash tools/make-lgpl-ffmpeg.sh native <PREFIX>`. Check: `bash tools/check-lgpl-ffmpeg.sh --platform macos <PREFIX>/bin`, last line `PASS`.
+- **Pack and `locate` not re-run on the clean bundle.** Both NEF packs (SVT-AV1 and HEVC NVENC) passed on the earlier win64 bundle, with `--ffmpeg` given. `FfmpegTools::locate` was not exercised, and the packs were not repeated after the clean rebuild.
+- **Linux bundle is a tar on this Windows host** (symlinks). The host check was not run on it; the in-container check passed. Not run on a physical Linux machine.
+- **Source archive size.** The AMF headers tarball (about 624 MB) is inside `ffmpeg-sources-9.1.tar.xz` because the pins include it whole. Consider a smaller extract of the header directory.
+- **`pq.asc` not verified by the script.** The FFmpeg signature check needs `sq` (not run here); the pinned fingerprint is FCF986EA15E6E293A5644F10B4322F04D67658D8.
+- **dav1d comes from a GitHub mirror.** VideoLAN GitLab returned a bot challenge to the fetch tool; the tarball hash was taken from the downloaded archive.
+- **Windows host has no `objdump`.** The win64 DLL-import check step fails on this host without it; the check script should treat a missing `objdump` as a skip with a warning, or the host run must use `--skip-library-check`.
+- **Licences are copied into the bundle here, but packaging into the app is phase 3.**
+
 ## Phase 4: encoder detection
 
 - **Open question: old work folders with fixed AMF or QSV segments.** The encode fingerprint covers the settings, not the ffmpeg arguments. An unfinished pack made by the previous version with `av1-amf`, `hevc-amf`, `av1-qsv` or `hevc-qsv` resumes its already encoded segments without the fixed options (`-forced_idr 1` for AMF, `nv12` for 8-bit QSV). Adding the arguments to the fingerprint would re-encode those packs; keeping the fingerprint keeps them resumable. Decide before release (the default SVT-AV1 fingerprint is unchanged either way).

@@ -50,7 +50,7 @@ created: 2026-12-07
 | # | Phase | Status | Effort | Depends on |
 |---|-------|--------|--------|---|
 | 1 | [Hidden processes and bundled lookup](./phase-01-hidden-ffmpeg-processes-and-bundled-lookup.md) | Done | 0.5d | - |
-| 2 | [LGPL FFmpeg build](./phase-02-lgpl-ffmpeg-build.md) | Pending | 2d | - |
+| Done | 2d | - |
 | 3 | [Packages and licences](./phase-03-packages-and-licences.md) | Pending | 1.5d | 1, 2 |
 | 4 | [Encoder detection](./phase-04-encoder-detection.md) | Done | 1.5d | 1 |
 | 5 | [Advanced encoder options](./phase-05-advanced-encoder-options.md) | Done | 1.5d | 4 |

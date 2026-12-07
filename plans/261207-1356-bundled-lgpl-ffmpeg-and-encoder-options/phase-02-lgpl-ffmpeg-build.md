@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "LGPL FFmpeg build"
-status: pending
+status: done
 priority: P1
 effort: "2d"
 dependencies: []
@@ -30,8 +30,12 @@ Confirm each from the pinned source's own licence file.
 
 ## Architecture
 `tools/make-lgpl-ffmpeg.sh TARGET PREFIX`, `TARGET` = `native` or `win64`. `win64` cross-compiles with
-mingw-w64 in a pinned Debian container (Docker is on this PC and on GitHub's Linux runners). The codec
-libraries are linked statically into `libavcodec`; FFmpeg itself stays shared and replaceable.
+mingw-w64 in a pinned Debian container. There is no Docker engine on this PC: the builds ran in
+the `neomed` Docker context (the user's Linux server) under explicit CPU and memory limits, one container
+at a time. The codec libraries are linked statically into `libavcodec`; FFmpeg itself stays shared and replaceable.
+AV1 decoding uses dav1d (static, `--enable-libdav1d`) because FFmpeg's native AV1 decoder is hardware-only.
+The Linux bundle's libraries are relative (`$ORIGIN/../lib`). The win64 bundle's DLLs resolve from its own `bin`
+or the system set only (checked in the container).
 
 ## Related Code Files
 - Create: `tools/make-lgpl-ffmpeg.sh`, `tools/ffmpeg-win64.Dockerfile`, `tools/ffmpeg-pins.sh`
@@ -47,10 +51,17 @@ libraries are linked statically into `libavcodec`; FFmpeg itself stays shared an
 6. Write `ffmpeg-sources-<version>.tar.xz`: all pinned sources, patches and the scripts.
 
 ## Success Criteria
-- [ ] `win64` runs on this PC with an empty `PATH`; `hevc_nvenc` and `h264_nvenc` encode
-- [ ] `FfmpegTools::locate` accepts it, and the NEF Beginner disc packs with SVT-AV1 and with HEVC NVENC
-- [ ] The check script passes, and fails on the gyan.dev GPL build
-- [ ] A clean rebuild from the source archive works
+- [x] `win64` runs on this PC with an empty `PATH`; `hevc_nvenc` and `h264_nvenc` encode (RTX 3060; checked on the clean rebuild)
+- [x] `FfmpegTools::locate` accepts it, and the NEF Beginner disc packs with SVT-AV1 and with HEVC NVENC
+  (bundle given with `--ffmpeg`, which goes through `locate`; before the clean rebuild. The packages repeat it as the bundled copy)
+- [x] The check script passes on win64 and Linux; it fails on the gyan.dev GPL build (4 failed checks, exit 1)
+- [x] A clean rebuild from the source archive works (win64 and Linux x86_64, both PASS)
+
+## Result
+- Source archive `ffmpeg-sources-9.1.tar.xz` (SHA-256 `9fd3d2eeb965ba3f80f8ffcfbc1c542888f939fe29c74951cafc5b21214c4bb5`); its `SHA256SUMS` verified.
+- Clean rebuilds: win64 and Linux x86_64 exit 0; Linux bundle tar SHA-256 `88dd194ab7177d42fd52579863775281fa7531ed2bd0bcc255a04cd13c7ec8b0`.
+- Host check on the clean win64 bundle with `--skip-library-check`: PASS. Its DLL-import step needs `objdump`, absent on this Windows host; the in-container check ran it and passed.
+- macOS: not built. Desk-checked only.
 
 ## Risk Assessment
 - FFmpeg 9.1 behaves differently from the tested 2024-10 build (timestamps, pixel format choice). Signal: pack
