@@ -11,7 +11,8 @@ network access; deployment means producing the packages and publishing them as r
 
 Every package contains `dvd-player`, `dvd-packer-gui`, `dvd-packer-cli`, an LGPL libmpv as a separate
 shared library, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.html` and a libmpv licence folder (`LGPL-2.1.txt`,
-`LGPL-3.0.txt`, `GPL-3.0.txt`, `SOURCE.txt`). No package contains ffmpeg; the scripts stop if one does.
+`LGPL-3.0.txt`, `GPL-3.0.txt`, `SOURCE.txt`). The macOS apps also carry this `Licences` folder inside
+`Contents/Resources`. No package contains ffmpeg; the scripts stop if one does.
 
 ## Licence gate
 
@@ -76,7 +77,7 @@ packaging/macos/make-macos-dmg.sh single dist/slice-arm64 dist    # Apple Silico
 `brew install ffmpeg` is for running the packer, not for the package (no ffmpeg is bundled). `dav1d`
 is needed by the libmpv build (its AV1 decoder). Run the scripts with Homebrew's `bash`
 (`bash packaging/macos/make-macos-dmg.sh ...`). `slice` collects libmpv and every non-system library it needs (rewritten to
-`@rpath`); `single` lays out one slice as `InterDVD Player.app` (libmpv in `Contents/Frameworks`),
+`@rpath`) and copies the licence texts into `licences/`; `single` lays out one slice as `InterDVD Player.app` (libmpv in `Contents/Frameworks`),
 `InterDVD Packer.app` and `Command line/dvd-packer-cli`, signs ad hoc and writes the `.dmg` with
 `hdiutil`. The Intel slice (`slice` on an Intel Mac) and the `merge` command that joins both slices
 into a universal `.dmg` are scripted but have not run. The apps are not notarised: macOS blocks the first

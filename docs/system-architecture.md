@@ -319,7 +319,7 @@ Rules for the model
   half size, blurs it (four horizontal + vertical pass pairs with widening taps) and composites it with
   a rounded-rectangle mask and a dark tint, timed with GPU timer queries. `--backdrop auto` (default) keeps
   the blur while its median GPU time over 30 frames stays under 1.5 ms and otherwise switches to a flat
-  translucent fill; `blur` and `flat` force one.
+  translucent fill; `blur` and `flat` force one. macOS has no GPU timer queries, so `auto` keeps the blur there.
 - **Plain-file mode:** mpv chapters for marks and chapter buttons, track menus, dropped subtitle files
   (`srt ass ssa vtt sub idx sup`) added with `sub-add`, any other dropped file opened.
 - **Remembered volume** (`player_settings.rs`): volume and mute in `<config dir>/InterDVD/player.json`
