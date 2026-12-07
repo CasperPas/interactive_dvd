@@ -97,6 +97,23 @@ tar -xzf "$WORK/mpv.tar.gz" -C "$WORK/mpv" --strip-components=1
             exit 1
         fi
     fi
+    # On every platform, a track switch makes mpv set ds->refreshing on each selected
+    # stream (a demuxer refresh seek). A seek that arrives before that refresh has run
+    # does not clear the flag on a local file (no seekable cache), so the packet at the
+    # seek position, the keyframe, is dropped and HEVC decoding starts from a non-keyframe
+    # ("Could not find ref with POC 0"). queue_seek() clears the flags before it seeks.
+    # This patch is the modification named in packaging/LIBMPV-SOURCE-unix.txt; the
+    # anchor must occur exactly once so that the patch applies exactly once.
+    anchor='^    clear_reader_state\(in, clear_back_state\);$'
+    if [ "$(grep -cE "$anchor" demux/demux.c)" != 1 ]; then
+        echo "mpv demux.c: queue_seek anchor not found exactly once" >&2
+        exit 1
+    fi
+    perl -0pi -e 's/(    clear_reader_state\(in, clear_back_state\);\n)(\n    in->blocked = block;)/$1    for (int n = 0; n < in->num_streams; n++)\n        in->streams[n]->ds->refreshing = false;\n$2/' demux/demux.c
+    if [ "$(grep -c 'in->streams\[n\]->ds->refreshing = false;' demux/demux.c)" != 1 ]; then
+        echo "mpv demux.c: refreshing patch did not apply exactly once" >&2
+        exit 1
+    fi
     # rubberband is GPL-licensed and mpv does not gate it on -Dgpl, so it is switched off.
     # The other optional libraries are switched off explicitly: meson would otherwise
     # link whatever Homebrew provides, and the packages must not depend on /opt/homebrew

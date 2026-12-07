@@ -183,9 +183,10 @@ impl DvdRuntime {
             let traced = actions.iter().filter(|a| is_traced(a)).count();
             trace.extend((0..traced).map(|_| TraceLine::capture(&self.vm, false)));
         }
-        // A cell start selects tracks itself, after its seek: switching
-        // tracks first makes mpv's refresh seek collide with the exact seek
-        // (video decoded from the wrong place until the next keyframe).
+        // A cell start selects tracks itself, after its seek, so the track
+        // switch's refresh seek follows the cell's exact seek (the queue_seek
+        // patch in tools/make-lgpl-libmpv.sh keeps that refresh from dropping
+        // the keyframe).
         let starts_cell = actions.iter().any(|a| matches!(a, Action::PlayCell { .. }));
         for action in actions {
             if !(starts_cell && matches!(action, Action::SelectStreams(_))) {

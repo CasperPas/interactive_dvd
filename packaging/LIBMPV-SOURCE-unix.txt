@@ -38,13 +38,21 @@ download and its SHA-256:
 
 Modifications
 -------------
-mpv is modified. On macOS, tools/make-lgpl-libmpv.sh applies one patch to
-mpv's video/out/mac/view.swift before building: it removes a branch that
-names MetalLayer, which this build cannot compile (Vulkan is left out). The
-branch is never reached in this build. The patch is the perl command in that
-script (search for "MetalLayer" in the InterDVD repository); the modified
-file is the official tarball's file with that one branch removed. mpv on
-Linux and FFmpeg and libplacebo are not modified.
+mpv is modified, on macOS and Linux alike. tools/make-lgpl-libmpv.sh applies
+two patches to the official mpv 0.42.0 tarball before building (the perl
+commands in that script; the build stops if either does not apply exactly once):
+
+1. macOS only: in video/out/mac/view.swift it removes a branch that names
+   MetalLayer, which this build cannot compile (Vulkan is left out). The
+   branch is never reached in this build.
+2. macOS and Linux: in demux/demux.c, queue_seek() clears the demuxer's
+   ds->refreshing flag of every stream before it seeks. Without this, a seek
+   that arrives while mpv's refresh seek after a track switch is still pending
+   keeps the flag and drops the keyframe at the seek position (HEVC decoding
+   then starts from a non-keyframe).
+
+The modified files are the official tarball's files with those changes only.
+FFmpeg and libplacebo are not modified.
 
 Replacing the library
 ---------------------
