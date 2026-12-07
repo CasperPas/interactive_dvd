@@ -23,7 +23,7 @@ pub enum Preset {
     /// First usable hardware HEVC encoder (NVENC, Quick Sync, AMF, then
     /// VideoToolbox), quality 24, bwdif.
     FastHevcHardware,
-    /// x265 10-bit CRF 20, bwdif, scaled to 1080 lines.
+    /// SVT-AV1 10-bit CRF 24, bwdif, scaled to 1080 lines.
     BalancedUpscale,
 }
 
@@ -50,6 +50,14 @@ impl Preset {
         }
     }
 
+    /// The encoders this preset may use, in the order they are tried.
+    pub fn candidate_codecs(self) -> &'static [VideoCodec] {
+        match self {
+            Self::ArchivalAv1 | Self::BalancedUpscale => &[VideoCodec::SvtAv1],
+            Self::FastHevcHardware => &HARDWARE_HEVC,
+        }
+    }
+
     /// The preset's settings for these tools; `None` when its encoder is
     /// not usable (e.g. no hardware HEVC encoder works).
     pub fn settings(self, tools: &FfmpegTools) -> Option<(VideoSettings, AudioSettings)> {
@@ -66,13 +74,13 @@ impl Preset {
             Self::FastHevcHardware => {
                 let codec = HARDWARE_HEVC
                     .into_iter()
-                    .find(|c| tools.encoder_usable(c.encoder()))?;
+                    .find(|c| tools.encoder_usable(*c))?;
                 video(codec, 24, false, Deinterlace::Bwdif, false)
             }
-            Self::BalancedUpscale => video(VideoCodec::X265, 20, true, Deinterlace::Bwdif, true),
+            Self::BalancedUpscale => video(VideoCodec::SvtAv1, 24, true, Deinterlace::Bwdif, true),
         };
         tools
-            .encoder_usable(v.codec.encoder())
+            .encoder_usable(v.codec)
             .then(|| (v, AudioSettings::default()))
     }
 
@@ -95,35 +103,6 @@ impl FromStr for Preset {
     }
 }
 
-impl VideoCodec {
-    /// Speed presets the encoder accepts, fastest first.
-    pub fn speed_presets(self) -> &'static [&'static str] {
-        match self {
-            Self::SvtAv1 => &[
-                "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1", "0",
-            ],
-            Self::X265 => &[
-                "ultrafast",
-                "superfast",
-                "veryfast",
-                "faster",
-                "fast",
-                "medium",
-                "slow",
-                "slower",
-                "veryslow",
-                "placebo",
-            ],
-            Self::Av1Nvenc | Self::HevcNvenc => &["p1", "p2", "p3", "p4", "p5", "p6", "p7"],
-            Self::Av1Qsv | Self::HevcQsv => &[
-                "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow",
-            ],
-            Self::Av1Amf | Self::HevcAmf => &["speed", "balanced", "quality"],
-            Self::HevcVideotoolbox => &[],
-        }
-    }
-}
-
 /// Fails with a clear message when a chosen encoder is missing or unusable,
 /// naming the software fallback for hardware encoders.
 pub fn check_settings(
@@ -132,7 +111,10 @@ pub fn check_settings(
     audio: &AudioSettings,
 ) -> Result<()> {
     let codec = video.codec;
-    if !tools.encoder_usable(codec.encoder()) {
+    if !tools.encoder_usable(codec) {
+        let why = tools
+            .encoder_problem(codec)
+            .map_or_else(String::new, |why| format!(" ({why})"));
         let hint = if codec.is_hardware() {
             format!(
                 "; use the software encoder {} instead",
@@ -142,9 +124,15 @@ pub fn check_settings(
             String::new()
         };
         return Err(TranscodeError::Tools(format!(
-            "ffmpeg {} cannot use the video encoder {}{hint}",
+            "ffmpeg {} cannot use the video encoder {}{why}{hint}",
             tools.version,
             codec.encoder()
+        )));
+    }
+    if video.ten_bit && !tools.ten_bit_usable(codec) {
+        return Err(TranscodeError::Settings(format!(
+            "the video encoder {} cannot encode 10-bit here; turn 10-bit off",
+            codec.name()
         )));
     }
     if matches!(audio.compressed, AudioCodec::Flac) {

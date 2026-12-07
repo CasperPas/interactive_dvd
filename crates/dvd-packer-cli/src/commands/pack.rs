@@ -4,8 +4,8 @@
 
 use anyhow::Context;
 use dvd_transcode::{
-    CancelToken, EventSender, FfmpegTools, PackJob, PackOptions, Preset, TranscodeError,
-    check_settings, default_work_dir,
+    CancelToken, EventSender, FfmpegTools, PackJob, PackOptions, Preset, TranscodeError, Verdict,
+    VideoCodec, default_work_dir,
 };
 
 use super::event_printer::EventPrinter;
@@ -13,7 +13,19 @@ use super::pack_args::PackArgs;
 
 /// Runs the `pack` subcommand.
 pub fn run(args: &PackArgs) -> anyhow::Result<()> {
-    let tools = FfmpegTools::locate(args.ffmpeg.as_deref())?;
+    let mut tools = FfmpegTools::locate(args.ffmpeg.as_deref())?;
+    let cancel = CancelToken::new();
+    let on_ctrl_c = cancel.clone();
+    ctrlc::set_handler(move || on_ctrl_c.cancel()).context("installing the Ctrl-C handler")?;
+    if args.list_encoders || args.list_presets {
+        tools.probe_encoders(&VideoCodec::ALL, &cancel)?;
+    } else {
+        tools.probe_encoders(&args.codecs_to_probe(), &cancel)?;
+    }
+    if args.list_encoders {
+        print_encoders(&tools);
+        return Ok(());
+    }
     if args.list_presets {
         for p in Preset::ALL {
             let state = match p.settings(&tools) {
@@ -25,7 +37,6 @@ pub fn run(args: &PackArgs) -> anyhow::Result<()> {
         return Ok(());
     }
     let (video, audio) = args.settings(&tools)?;
-    check_settings(&tools, &video, &audio)?;
     let (Some(source), Some(output)) = (&args.source, &args.output) else {
         anyhow::bail!("pack needs a SOURCE and --output");
     };
@@ -43,9 +54,6 @@ pub fn run(args: &PackArgs) -> anyhow::Result<()> {
         exclude_tracks: args.exclude_tracks.iter().cloned().collect(),
         jobs: args.jobs.max(1),
     };
-    let cancel = CancelToken::new();
-    let on_ctrl_c = cancel.clone();
-    ctrlc::set_handler(move || on_ctrl_c.cancel()).context("installing the Ctrl-C handler")?;
     let printer = EventPrinter::start();
     let events = EventSender::new(printer.sender());
     let result = PackJob::new(options).run(&events, &cancel);
@@ -76,4 +84,19 @@ pub fn run(args: &PackArgs) -> anyhow::Result<()> {
         summary.max_join_drift_ms
     );
     Ok(())
+}
+
+/// One line per encoder: its name, its label and what the probe found.
+fn print_encoders(tools: &FfmpegTools) {
+    for codec in VideoCodec::ALL {
+        let state = match tools.encoder_probe(codec) {
+            Some(p) => match (&p.eight_bit, &p.ten_bit) {
+                (Verdict::Usable, Verdict::Usable) => "8-bit, 10-bit".to_owned(),
+                (Verdict::Usable, Verdict::Refused(why)) => format!("8-bit only ({why})"),
+                (Verdict::Refused(why), _) => format!("not usable: {why}"),
+            },
+            None => "not probed".to_owned(),
+        };
+        println!("{:<20} {:<36} {state}", codec.name(), codec.spec().label);
+    }
 }

@@ -25,6 +25,7 @@ fn software_tools() -> Box<ToolsInfo> {
             .map(str::to_owned)
             .into(),
         source: ToolSource::System,
+        probes: Default::default(),
     };
     let presets = Preset::ALL
         .into_iter()
@@ -33,6 +34,7 @@ fn software_tools() -> Box<ToolsInfo> {
     Box::new(ToolsInfo {
         tools,
         codecs: vec![VideoCodec::SvtAv1, VideoCodec::X265],
+        unavailable: Vec::new(),
         presets,
     })
 }

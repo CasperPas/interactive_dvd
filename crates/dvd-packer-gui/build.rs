@@ -2,11 +2,14 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    // Built on Windows for Windows: cross-checks of other targets get no resource.
     #[cfg(windows)]
-    embed_windows_icon(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packaging/icons/dvd-packer.ico"
-    ));
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_windows_icon(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packaging/icons/dvd-packer.ico"
+        ));
+    }
 }
 
 /// Writes the icon into the executable's resources.

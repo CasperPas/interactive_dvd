@@ -50,12 +50,13 @@ impl PackJob {
         let o = &self.options;
         let work = o.work_dir.as_path();
         events.send(PackEvent::Stage(PackStage::Parsing));
-        let tools = FfmpegTools::locate(o.ffmpeg.as_deref())?;
+        let mut tools = FfmpegTools::locate(o.ffmpeg.as_deref())?;
         events.info(format!(
             "ffmpeg {} at {}",
             tools.version,
             tools.ffmpeg.display()
         ));
+        tools.probe_encoders(&[o.video.codec], cancel)?;
         check_settings(&tools, &o.video, &o.audio)?;
         let source = dvd_parser::open(&o.source)?;
         let disc = dvd_parser::parse_disc(source.as_ref())?;

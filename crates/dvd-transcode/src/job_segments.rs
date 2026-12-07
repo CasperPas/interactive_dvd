@@ -183,4 +183,32 @@ mod tests {
         let moved = record(serde_json::json!([[100, 109]]));
         assert_ne!(base, encode_fingerprint(&choices("disc-a"), &moved, "f"));
     }
+
+    #[test]
+    fn default_encode_fingerprint_is_pinned() {
+        // The archival-av1 preset with default audio: an unfinished pack
+        // made with these settings must keep resuming.
+        let video = VideoSettings {
+            codec: VideoCodec::SvtAv1,
+            quality: 24,
+            preset: "6".into(),
+            ten_bit: true,
+            deinterlace: Deinterlace::Off,
+            upscale: false,
+        };
+        let geometry = FrameGeometry::plan(&BTreeMap::new(), false);
+        let audio = AudioSettings::default();
+        let choices = EncodeChoices {
+            geometry: &geometry,
+            video: &video,
+            audio: &audio,
+            source: "disc-a",
+            jobs: 1,
+        };
+        let r = record(serde_json::json!([[0, 9]]));
+        assert_eq!(
+            encode_fingerprint(&choices, &r, "f"),
+            r#"{"audio":{"bitrate_kbps":192,"compressed":"copy","lpcm":"flac"},"filter":"f","sectors":[[[0,9]]],"source":"disc-a","video":{"codec":"svt-av1","deinterlace":"off","preset":"6","quality":24,"ten_bit":true,"upscale":false}}"#
+        );
+    }
 }

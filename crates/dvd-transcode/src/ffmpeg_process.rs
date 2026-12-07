@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::error::{Result, TranscodeError};
 use crate::job_events::CancelToken;
@@ -84,7 +84,20 @@ pub fn run_capture(
     cwd: &Path,
     cancel: &CancelToken,
 ) -> Result<Vec<u8>> {
+    run_capture_limited(program, args, cwd, cancel, None)
+}
+
+/// [`run_capture`] with a time limit: a process still running after `limit`
+/// is killed and reaped, and the run fails with `TimedOut`.
+pub fn run_capture_limited(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    cancel: &CancelToken,
+    limit: Option<Duration>,
+) -> Result<Vec<u8>> {
     cancel.check()?;
+    let started = Instant::now();
     let mut child = spawn(program, args, cwd)?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -100,6 +113,13 @@ pub fn run_capture(
         if cancel.is_cancelled() {
             stop(child, reader, tail);
             return Err(TranscodeError::Cancelled);
+        }
+        if limit.is_some_and(|l| started.elapsed() >= l) {
+            stop(child, reader, tail);
+            return Err(TranscodeError::TimedOut {
+                tool: tool_name(program),
+                seconds: limit.map_or(0, |l| l.as_secs()),
+            });
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -157,11 +177,16 @@ fn stderr_tail(stderr: Option<impl Read>) -> String {
 
 fn process_error(program: &Path, status: &str, detail: String) -> TranscodeError {
     TranscodeError::Process {
-        tool: program.file_stem().map_or_else(
-            || program.display().to_string(),
-            |s| s.to_string_lossy().into_owned(),
-        ),
+        tool: tool_name(program),
         status: status.to_owned(),
         detail,
     }
+}
+
+/// The program's file name without its extension (`ffmpeg`, `ffprobe`).
+fn tool_name(program: &Path) -> String {
+    program.file_stem().map_or_else(
+        || program.display().to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    )
 }

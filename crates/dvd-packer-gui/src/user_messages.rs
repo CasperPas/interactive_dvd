@@ -53,6 +53,9 @@ pub fn pack_failure(e: &TranscodeError) -> String {
              is writable."
         }
         TranscodeError::Process { .. } => "ffmpeg stopped with an error.",
+        TranscodeError::TimedOut { .. } => {
+            "ffmpeg did not finish in time and was stopped. Check the encoder on the Video tab, or try again."
+        }
         TranscodeError::WorkDirInUse { .. } => {
             "The work folder beside the output belongs to another disc. Remove it, or save the \
              .mkv under another name."

@@ -144,6 +144,7 @@ fn tools(encoders: &[&str]) -> FfmpegTools {
             .map(|e| (*e).to_owned())
             .collect::<BTreeSet<_>>(),
         source: dvd_transcode::ToolSource::System,
+        probes: Default::default(),
     }
 }
 
@@ -183,7 +184,10 @@ fn settings_checks_name_the_problem() {
     let Err(TranscodeError::Tools(msg)) = check_settings(&t, &v, &a) else {
         panic!("hardware encoder must be refused");
     };
-    assert!(msg.contains("x265"), "names the software fallback: {msg}");
+    assert!(
+        msg.contains("svt-av1"),
+        "names the software fallback: {msg}"
+    );
     v.codec = VideoCodec::SvtAv1;
     let lpcm_copy = AudioSettings {
         lpcm: AudioCodec::Copy,

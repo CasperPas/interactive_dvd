@@ -107,6 +107,20 @@ impl PackerApp {
         self.state.settings.video = Some(record.video.clone());
         self.state.settings.audio = record.audio.clone();
         self.state.recheck_structure();
+        if let Some(tools) = self.state.tools()
+            && !tools.tools.encoder_usable(record.video.codec)
+        {
+            let from = record.ffmpeg.as_ref().map_or_else(
+                || "the included ffmpeg".to_owned(),
+                |p| p.display().to_string(),
+            );
+            self.state.job = JobStatus::Failed(format!(
+                "This pack was started with the encoder {} from {from}. Choose that ffmpeg \
+                 (Choose ffmpeg…) to resume it.",
+                record.video.codec.name()
+            ));
+            return;
+        }
         self.start(record);
     }
 

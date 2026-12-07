@@ -33,6 +33,9 @@ pub enum TranscodeError {
         status: String,
         detail: String,
     },
+    /// A subprocess that was still running at its time limit; it was killed.
+    #[error("{tool} did not finish within {seconds} s and was stopped")]
+    TimedOut { tool: String, seconds: u64 },
     /// ffprobe output that does not have the expected shape.
     #[error("unexpected ffprobe output for {file}: {message}")]
     Probe { file: String, message: String },

@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Encoder detection"
-status: pending
+status: done
 priority: P1
 effort: "1.5d"
 dependencies: [1]
@@ -53,10 +53,27 @@ Offer every encoder that works on this machine, tested the way a real pack uses 
 8. CLI `--list-encoders`: name, 8/10-bit, or the reason.
 
 ## Success Criteria
-- [ ] This PC: HEVC and H.264 NVENC and the software encoders usable; AV1 NVENC, QSV, AMF listed with a reason
-- [ ] Every usable encoder packs a short part of the disc with all cell-start keyframes
-- [ ] Old settings files load; the default fingerprint is byte-identical to today's (test)
-- [ ] Detection under 10 s here; the window does not freeze
+- [x] This PC: HEVC and H.264 NVENC and the software encoders usable; AV1 NVENC, QSV, AMF listed with a reason.
+  Evidence: `dvd-packer-cli pack --list-encoders --ffmpeg C:/Apps/ffmpeg/bin`. HEVC NVENC 8/10-bit, H.264 NVENC
+  8-bit only (table has no 10-bit H.264 NVENC), svt-av1, x265, x264, vp9, ffv1 8/10-bit. AV1 NVENC "No capable
+  devices found", AV1 QSV "Error creating a MFX session", AV1 AMF "AMFQueryVersion failed".
+- [x] Every usable encoder packs a short part of the disc with all cell-start keyframes. Evidence: title 1 of
+  `F:/Oxford - New English File/Beginner/NEF Begginer/VIDEO_TS` (11 cells) packed with svt-av1 (8/10), x265,
+  x264, vp9, ffv1, hevc-nvenc (8/10), h264-nvenc, h264-mf; every run exit 0 and the pack's check
+  "every cell start (11) is a video keyframe; missing []". Independently: the manifest's 11 cell starts all appear
+  in the ffprobe keyframe list of the svt-av1 output.
+- [x] Old settings files load (pinned JSON loads back unchanged, `encoder_argument_pins.rs`); the default
+  fingerprint is byte-identical (`default_encode_fingerprint_is_pinned`, `job_segments.rs`).
+- [x] Detection under 10 s here: 5.4 to 5.8 s for all 24 encoders (CLI and GUI "ready" at 5.2 s).
+- [ ] The window does not freeze: detection runs on a worker thread, but no manual interaction was measured while
+  it ran (only the automation script's wait and screenshot).
+
+## Verification
+- Workspace tests: 274 passed (baseline 249). Clippy `-D warnings` and `cargo fmt --check` clean on Windows; Linux
+  clippy clean for `dvd-transcode`. macOS and the Linux packer CLI/GUI not compiled (see backlog).
+- Pinned arguments changed (each with its own test in `encoder_argument_fixes.rs`): AMF gains `-forced_idr 1`;
+  QSV 8-bit `-pix_fmt` is `nv12`. Hardware fallback is SVT-AV1 (`chapters_and_presets.rs` assertion updated).
+- Keyframe faults found by the probe on this PC: FFV1 ignored the forced keyframe with its default GOP; now `-g 1`.
 
 ## Risk Assessment
 - Encoders this PC cannot run (QSV, AMF, VAAPI) have only argument tests. The probe protects users: a wrong argument

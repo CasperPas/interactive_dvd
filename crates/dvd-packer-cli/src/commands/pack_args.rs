@@ -14,10 +14,10 @@ use dvd_transcode::{
 #[derive(Debug, Clone, Args)]
 pub struct PackArgs {
     /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
-    #[arg(required_unless_present = "list_presets")]
+    #[arg(required_unless_present_any = ["list_presets", "list_encoders"])]
     pub source: Option<PathBuf>,
     /// Output `.mkv`.
-    #[arg(short, long, required_unless_present = "list_presets")]
+    #[arg(short, long, required_unless_present_any = ["list_presets", "list_encoders"])]
     pub output: Option<PathBuf>,
     /// Work directory, reused by a rerun to resume [default: `<output>.work`
     /// beside the output, e.g. `film.work` for `film.mkv`]. A folder made
@@ -30,11 +30,14 @@ pub struct PackArgs {
     /// List the presets usable with the detected ffmpeg and exit.
     #[arg(long)]
     pub list_presets: bool,
+    /// List every video encoder with its probe result (8-bit, 10-bit, or
+    /// the reason it is not usable here) and exit.
+    #[arg(long, conflicts_with = "list_presets")]
+    pub list_encoders: bool,
     /// archival-av1 | fast-hevc-hardware | balanced-upscale.
     #[arg(long, default_value = "archival-av1")]
     pub preset: Preset,
-    /// svt-av1 | av1-nvenc | av1-qsv | av1-amf | x265 | hevc-nvenc | hevc-qsv | hevc-amf |
-    /// hevc-videotoolbox (macOS).
+    /// Video encoder by name, as `--list-encoders` shows it (e.g. svt-av1, hevc-nvenc, x265).
     #[arg(long)]
     pub video_codec: Option<VideoCodec>,
     /// CRF / constant quality (lower is better; hevc-videotoolbox maps it to its 1..100 scale).
@@ -86,6 +89,14 @@ pub struct PackArgs {
 }
 
 impl PackArgs {
+    /// Encoders to probe before the settings are read: the preset's
+    /// candidates and the one chosen with `--video-codec`.
+    pub fn codecs_to_probe(&self) -> Vec<VideoCodec> {
+        let mut codecs = self.preset.candidate_codecs().to_vec();
+        codecs.extend(self.video_codec);
+        codecs
+    }
+
     /// Video and audio settings: the preset, then the explicit overrides.
     pub fn settings(&self, tools: &FfmpegTools) -> anyhow::Result<(VideoSettings, AudioSettings)> {
         let (mut video, _) = self.preset.settings(tools).ok_or_else(|| {

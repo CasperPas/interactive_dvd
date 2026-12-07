@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use dvd_parser::Disc;
 use dvd_transcode::{
-    AudioSettings, CatalogTrack, FfmpegTools, Preset, VideoCodec, VideoSettings, track_catalog,
+    AudioSettings, CancelToken, CatalogTrack, FfmpegTools, Preset, VideoCodec, VideoSettings,
+    track_catalog,
 };
 
 use crate::disc_summary::DiscBadge;
@@ -50,28 +51,40 @@ impl LoadedDisc {
 #[derive(Debug, Clone)]
 pub struct ToolsInfo {
     pub tools: FfmpegTools,
-    /// Video encoders that are listed and (hardware) pass a test encode.
+    /// Video encoders that passed their probe, in table order.
     pub codecs: Vec<VideoCodec>,
+    /// Encoders that did not pass, each with the reason (not listed, refused, timed out).
+    pub unavailable: Vec<(VideoCodec, String)>,
     /// Every preset with its settings, `None` when its encoder is unusable.
     pub presets: Vec<(Preset, Option<(VideoSettings, AudioSettings)>)>,
 }
 
 impl ToolsInfo {
-    /// Finds ffmpeg and probes the encoders (blocking: hardware encoders
-    /// run a one-frame test encode each).
+    /// Finds ffmpeg and probes every video encoder (blocking: each probe is a
+    /// short test encode, four at a time; run on a worker thread).
     pub fn probe(ffmpeg: Option<&Path>) -> Result<Self, String> {
-        let tools = FfmpegTools::locate(ffmpeg).map_err(|e| ffmpeg_problem(&e.to_string()))?;
+        let mut tools = FfmpegTools::locate(ffmpeg).map_err(|e| ffmpeg_problem(&e.to_string()))?;
+        tools
+            .probe_encoders(&VideoCodec::ALL, &CancelToken::new())
+            .map_err(|e| ffmpeg_problem(&e.to_string()))?;
         let codecs: Vec<VideoCodec> = VideoCodec::ALL
             .into_iter()
-            .filter(|c| tools.encoder_usable(c.encoder()))
+            .filter(|c| tools.encoder_usable(*c))
             .collect();
         if codecs.is_empty() {
             return Err(ffmpeg_problem(&format!(
-                "ffmpeg {} has none of the video encoders InterDVD uses (libsvtav1, libx265, \
-                 NVENC, Quick Sync, AMF, VideoToolbox)",
+                "ffmpeg {} has none of the video encoders InterDVD uses",
                 tools.version
             )));
         }
+        let unavailable = VideoCodec::ALL
+            .into_iter()
+            .filter(|c| !tools.encoder_usable(*c))
+            .map(|c| {
+                let why = tools.encoder_problem(c).unwrap_or("not checked").to_owned();
+                (c, why)
+            })
+            .collect();
         let presets = Preset::ALL
             .into_iter()
             .map(|p| (p, p.settings(&tools)))
@@ -79,6 +92,7 @@ impl ToolsInfo {
         Ok(Self {
             tools,
             codecs,
+            unavailable,
             presets,
         })
     }

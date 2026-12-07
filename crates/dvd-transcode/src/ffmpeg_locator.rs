@@ -5,13 +5,17 @@
 //! program, then `PATH`. A chosen or bundled copy that cannot start is an
 //! error; the lookup never falls back to another copy.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use crate::bundled_ffmpeg::{current_program_dir, find_bundled_folder};
+use crate::encode_settings::VideoCodec;
+use crate::encoder_probe::probe_codecs;
+use crate::encoder_verdict::EncoderProbe;
 use crate::error::{Result, TranscodeError};
 use crate::ffmpeg_path_search::{find_tool_folder, search_dirs};
+use crate::job_events::CancelToken;
 use crate::tool_command::tool_command;
 
 /// Oldest release whose CLI has every option used here (`-fps_mode`).
@@ -44,6 +48,8 @@ pub struct FfmpegTools {
     pub encoders: BTreeSet<String>,
     /// Which lookup step found the pair.
     pub source: ToolSource,
+    /// Encoder probe results, filled by [`FfmpegTools::probe_encoders`].
+    pub probes: BTreeMap<VideoCodec, EncoderProbe>,
 }
 
 impl FfmpegTools {
@@ -98,37 +104,51 @@ impl FfmpegTools {
             version,
             encoders,
             source,
+            probes: BTreeMap::new(),
         })
     }
 
-    /// True when ffmpeg lists `encoder` and, for hardware encoders, a
-    /// one-frame test encode succeeds (a listed NVENC/QSV/AMF encoder may
-    /// have no device behind it).
-    pub fn encoder_usable(&self, encoder: &str) -> bool {
-        if !self.encoders.contains(encoder) {
-            return false;
+    /// Probes the encoders in `codecs` with real test encodes (up to four at
+    /// a time, each limited in time) and keeps the results. Encoders ffmpeg
+    /// does not list are recorded as not in this build, without running.
+    pub fn probe_encoders(&mut self, codecs: &[VideoCodec], cancel: &CancelToken) -> Result<()> {
+        let results = probe_codecs(self, codecs, cancel)?;
+        self.probes.extend(results);
+        Ok(())
+    }
+
+    /// The probe result of `codec`, when it has been probed.
+    pub fn encoder_probe(&self, codec: VideoCodec) -> Option<&EncoderProbe> {
+        self.probes.get(&codec)
+    }
+
+    /// True when `codec` can encode 8-bit video here. A probed encoder counts
+    /// by its probe; an unprobed software encoder counts when ffmpeg lists it;
+    /// an unprobed hardware encoder does not count.
+    pub fn encoder_usable(&self, codec: VideoCodec) -> bool {
+        match self.encoder_probe(codec) {
+            Some(probe) => probe.eight_bit.is_usable(),
+            None => !codec.is_hardware() && self.encoders.contains(codec.encoder()),
         }
-        if !is_hardware_encoder(encoder) {
-            return true;
+    }
+
+    /// True when `codec` can encode 10-bit video here: the same rules as
+    /// [`Self::encoder_usable`], and the encoder must have a 10-bit output.
+    pub fn ten_bit_usable(&self, codec: VideoCodec) -> bool {
+        match self.encoder_probe(codec) {
+            Some(probe) => probe.ten_bit.is_usable(),
+            None => {
+                !codec.is_hardware()
+                    && codec.spec().supports(true)
+                    && self.encoders.contains(codec.encoder())
+            }
         }
-        // The probe must use the same quality flag as a real encode: ffmpeg on
-        // Intel Macs rejects VideoToolbox with `-q:v`, so a probe without the
-        // flag would pass where the real encode fails.
-        let mut probe = tool_command(&self.ffmpeg);
-        probe
-            .args(["-v", "error", "-f", "lavfi", "-i", "color=s=320x240:d=0.2"])
-            .args(["-frames:v", "1", "-c:v", encoder]);
-        if encoder == "hevc_videotoolbox" {
-            let quality = crate::ffmpeg_command::videotoolbox_quality(24).to_string();
-            probe.args(["-q:v", &quality]);
-        }
-        probe
-            .args(["-f", "null", "-"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+    }
+
+    /// Why `codec` cannot be used at 8 bits, for messages; `None` when it can
+    /// or when it has not been probed.
+    pub fn encoder_problem(&self, codec: VideoCodec) -> Option<&str> {
+        self.encoder_probe(codec)?.eight_bit.reason()
     }
 }
 
@@ -167,22 +187,6 @@ fn choose_tools(
         dir.join(exe("ffprobe")),
         ToolSource::System,
     ))
-}
-
-/// True for encoders that need a GPU or other device.
-pub fn is_hardware_encoder(name: &str) -> bool {
-    [
-        "_nvenc",
-        "_qsv",
-        "_amf",
-        "_vaapi",
-        "_mf",
-        "_d3d12va",
-        "_vulkan",
-        "_videotoolbox",
-    ]
-    .iter()
-    .any(|s| name.ends_with(s))
 }
 
 fn run_text(program: &Path, args: &[&str]) -> Result<String> {

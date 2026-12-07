@@ -1,108 +1,113 @@
 //! Encoder settings and the named presets.
 //!
-//! Video: AV1 or HEVC through a software encoder (SVT-AV1, x265) or a
-//! hardware one (NVENC, Quick Sync, AMF), with a quality value (CRF or the
-//! encoder's constant-quality equivalent) and a speed preset. Audio: AC3,
-//! DTS and MPEG audio are copied by default, LPCM becomes FLAC; either can
-//! be re-encoded to Opus or AAC instead.
+//! Video: one of the encoders in the [`encoder_catalog`](crate::encoder_catalog)
+//! table (AV1, HEVC, H.264, VP9 or FFV1; software or hardware), with a quality
+//! value (CRF or the encoder's constant-quality equivalent) and a speed preset.
+//! Audio: AC3, DTS and MPEG audio are copied by default, LPCM becomes FLAC;
+//! either can be re-encoded to Opus or AAC instead.
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ffmpeg_locator::is_hardware_encoder;
+use crate::encoder_catalog::{Format, spec};
 
-/// Video encoder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Video encoder. The serialized names are the table's `name` column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum VideoCodec {
     SvtAv1,
     Av1Nvenc,
     Av1Qsv,
     Av1Amf,
+    Av1Vaapi,
+    Av1Mf,
     X265,
     HevcNvenc,
     HevcQsv,
     HevcAmf,
+    HevcVaapi,
+    HevcMf,
     HevcVideotoolbox,
+    H264Nvenc,
+    H264Qsv,
+    H264Amf,
+    H264Vaapi,
+    H264Mf,
+    H264Videotoolbox,
+    X264,
+    Vp9Qsv,
+    Vp9Vaapi,
+    Vp9,
+    Ffv1,
 }
 
 impl VideoCodec {
-    pub const ALL: [VideoCodec; 9] = [
+    pub const ALL: [VideoCodec; 24] = [
         Self::SvtAv1,
         Self::Av1Nvenc,
         Self::Av1Qsv,
         Self::Av1Amf,
+        Self::Av1Vaapi,
+        Self::Av1Mf,
         Self::X265,
         Self::HevcNvenc,
         Self::HevcQsv,
         Self::HevcAmf,
+        Self::HevcVaapi,
+        Self::HevcMf,
         Self::HevcVideotoolbox,
+        Self::H264Nvenc,
+        Self::H264Qsv,
+        Self::H264Amf,
+        Self::H264Vaapi,
+        Self::H264Mf,
+        Self::H264Videotoolbox,
+        Self::X264,
+        Self::Vp9Qsv,
+        Self::Vp9Vaapi,
+        Self::Vp9,
+        Self::Ffv1,
     ];
+
+    /// Table row of this encoder.
+    pub fn spec(self) -> &'static crate::encoder_catalog::EncoderSpec {
+        spec(self)
+    }
 
     /// ffmpeg encoder name.
     pub fn encoder(self) -> &'static str {
-        match self {
-            Self::SvtAv1 => "libsvtav1",
-            Self::Av1Nvenc => "av1_nvenc",
-            Self::Av1Qsv => "av1_qsv",
-            Self::Av1Amf => "av1_amf",
-            Self::X265 => "libx265",
-            Self::HevcNvenc => "hevc_nvenc",
-            Self::HevcQsv => "hevc_qsv",
-            Self::HevcAmf => "hevc_amf",
-            Self::HevcVideotoolbox => "hevc_videotoolbox",
-        }
+        self.spec().ffmpeg
     }
 
     /// Name used on the command line (`svt-av1`, `hevc-nvenc`, ...).
     pub fn name(self) -> &'static str {
-        match self {
-            Self::SvtAv1 => "svt-av1",
-            Self::Av1Nvenc => "av1-nvenc",
-            Self::Av1Qsv => "av1-qsv",
-            Self::Av1Amf => "av1-amf",
-            Self::X265 => "x265",
-            Self::HevcNvenc => "hevc-nvenc",
-            Self::HevcQsv => "hevc-qsv",
-            Self::HevcAmf => "hevc-amf",
-            Self::HevcVideotoolbox => "hevc-videotoolbox",
-        }
+        self.spec().name
     }
 
     pub fn is_av1(self) -> bool {
-        matches!(
-            self,
-            Self::SvtAv1 | Self::Av1Nvenc | Self::Av1Qsv | Self::Av1Amf
-        )
+        self.spec().format == Format::Av1
     }
 
     pub fn is_hardware(self) -> bool {
-        is_hardware_encoder(self.encoder())
+        self.spec().is_hardware()
     }
 
-    /// The software encoder of the same format, named in errors when a
-    /// hardware encoder is missing.
+    /// The software encoder named in errors when a hardware encoder is
+    /// missing. Only SVT-AV1 is bundled, so it is the fallback for every format.
     pub fn software_fallback(self) -> Self {
-        if self.is_av1() {
-            Self::SvtAv1
-        } else {
-            Self::X265
-        }
+        Self::SvtAv1
     }
 
     /// Default speed preset of the encoder.
     pub fn default_preset(self) -> &'static str {
-        match self {
-            Self::SvtAv1 => "6",
-            Self::X265 => "medium",
-            Self::Av1Nvenc | Self::HevcNvenc => "p5",
-            Self::Av1Qsv | Self::HevcQsv => "medium",
-            Self::Av1Amf | Self::HevcAmf => "balanced",
-            // VideoToolbox has no speed preset; its quality is the only knob.
-            Self::HevcVideotoolbox => "",
-        }
+        self.spec().default_preset
+    }
+
+    /// Speed presets the encoder accepts, fastest first (empty when it has none).
+    pub fn speed_presets(self) -> &'static [&'static str] {
+        self.spec().speed_presets
     }
 }
 

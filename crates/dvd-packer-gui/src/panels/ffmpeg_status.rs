@@ -62,10 +62,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>
         {
             actions.push(UiAction::UseFfmpeg(None));
         }
-        if matches!(state.tools, ToolsStatus::Failed(_))
-            && ui
-                .add_enabled(idle, egui::Button::new("Check again"))
-                .clicked()
+        let label = if matches!(state.tools, ToolsStatus::Failed(_)) {
+            "Check again"
+        } else {
+            "Detect again"
+        };
+        if ui
+            .add_enabled(enabled, egui::Button::new(label))
+            .on_hover_text("Look for ffmpeg again and test every video encoder")
+            .clicked()
         {
             actions.push(UiAction::UseFfmpeg(state.settings.ffmpeg.clone()));
         }
