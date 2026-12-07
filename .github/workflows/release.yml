@@ -5,9 +5,10 @@
 # gate (`cargo deny check licenses`) runs first and blocks every package job.
 #
 # Verification status: the Windows packages are made and checked on a Windows machine
-# with the same script; the macOS and Linux jobs are written and statically checked
-# (actionlint, shellcheck) but have not run yet, and their packages are published
-# labelled unverified until a person has run them.
+# with the same script; the macOS packages are made and run on an Apple Silicon Mac. The
+# Linux AppImage is built in an Ubuntu 22.04 container and run in containers (not on a
+# physical desktop). This workflow itself has not run yet, and the macOS and Linux
+# packages are published labelled unverified until a person has run them.
 
 name: release
 
@@ -116,9 +117,12 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build nasm pkg-config python3-jinja2 \
+          sudo apt-get install -y ninja-build nasm pkg-config python3-jinja2 \
             libass-dev libdav1d-dev libpulse-dev libasound2-dev libgl-dev libx11-dev libxrandr-dev \
             libxkbcommon-dev libwayland-dev libgtk-3-dev zlib1g-dev
+          # Ubuntu 22.04's meson (0.61) is too old for libplacebo and mpv (>= 1.3).
+          python3 -m pip install --user meson==1.7.2
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           cargo install cargo-about --locked --features cli
       - name: LGPL libmpv
         run: tools/make-lgpl-libmpv.sh "$RUNNER_TEMP/libmpv"
@@ -156,7 +160,9 @@ jobs:
             the universal (Apple Silicon and Intel) build is **unverified**. Signed ad hoc, not
             notarised: the first start is blocked, so open the app, then use System Settings >
             Privacy & Security > Open Anyway.
-          - Linux .AppImage: **unverified** (made by CI, not run).
+          - Linux .AppImage (x86_64): built on Ubuntu 22.04 and run in containers (Debian 13
+            X11 and Wayland, Ubuntu 22.04 and 24.04, software rendering). **Unverified** on a
+            physical Linux desktop; FUSE mounting and hardware decoding are untested.
 
           Packing needs ffmpeg installed separately; it is not bundled. libmpv ships as
           a separate LGPL library that can be replaced; see the licence folder in each
