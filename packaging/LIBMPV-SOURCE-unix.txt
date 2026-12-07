@@ -21,7 +21,11 @@ Licence
   On macOS the licence texts of each of them are in
   Contents/Resources/Licences/bundled-libraries of each app (and in the
   Licences folder at the top of the disk image), with a README.txt listing
-  every bundled file, its licence and its version.
+  every bundled file, its licence and its version. On Linux they are in
+  usr/share/doc/interdvd/bundled-libraries of the AppImage: one copyright file
+  per distribution package (named <package>.copyright, copied from
+  /usr/share/doc/<package>/copyright) and common-licenses/ with the licence
+  texts those files cite.
 
 Source
 ------

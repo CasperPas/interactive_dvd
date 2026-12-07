@@ -5,8 +5,10 @@
 # linuxdeploy. Running the AppImage starts the player; `InterDVD.AppImage packer`
 # starts the packer window and `InterDVD.AppImage cli ...` the command-line packer.
 #
-# Status: written and statically checked (shellcheck) on Windows; not yet run on
-# Linux. Published labelled unverified. ffmpeg (the program) is never bundled.
+# Status: built in an Ubuntu 22.04 container and run in containers (Debian 13 X11 and
+# Wayland/sway, Ubuntu 22.04, Ubuntu 24.04) with software rendering; not yet run on a
+# physical Linux desktop, and the FUSE mount and hardware decoding are untested. The
+# release workflow has not run it. ffmpeg (the program) is never bundled.
 #
 # Usage: packaging/linux/make-linux-appimage.sh LIBMPV_PREFIX OUT_DIR
 # Needs: Rust, cargo-about, curl, and FUSE or APPIMAGE_EXTRACT_AND_RUN=1 for linuxdeploy.
@@ -46,10 +48,12 @@ cp "$ROOT/packaging/licenses/"*.txt "$doc/libmpv/"
     --workspace packaging/third-party-notices/about.hbs -o "$doc/THIRD-PARTY-NOTICES.html")
 
 # Entry point: player by default, `packer` / `cli` for the others.
+# The programs find their libraries through RUNPATH ($ORIGIN/../lib, set by
+# linuxdeploy), so AppRun does not export LD_LIBRARY_PATH: the packer's child
+# ffmpeg would load the bundled libraries (undefined symbols on newer systems).
 cat >"$OUT/AppRun" <<'EOF'
 #!/bin/sh
 HERE=$(dirname "$(readlink -f "$0")")
-export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 case "${1:-}" in
     packer) shift; exec "$HERE/usr/bin/dvd-packer-gui" "$@" ;;
     cli) shift; exec "$HERE/usr/bin/dvd-packer-cli" "$@" ;;
@@ -82,16 +86,71 @@ if [ -n "$(find "$APPDIR" -name 'ffmpeg' -o -name 'ffprobe')" ]; then
     exit 1
 fi
 
+# linuxdeploy must resolve libmpv's FFmpeg and libplacebo dependencies
+# (libavcodec.so.61 and the rest) from $PREFIX/lib, which is not on the default
+# search path, so the prefix goes on its library path for its calls only.
+# Pass 1 deploys the AppDir; pass 2 packs it once the licences are in place.
+linuxdeploy_args=(
+    --appdir "$APPDIR"
+    --executable "$APPDIR/usr/bin/dvd-player"
+    --executable "$APPDIR/usr/bin/dvd-packer-gui"
+    --executable "$APPDIR/usr/bin/dvd-packer-cli"
+    --library "$APPDIR/usr/lib/libmpv.so.2"
+    --desktop-file "$OUT/interdvd.desktop"
+    --icon-file "$ROOT/packaging/icons/interdvd.svg"
+    --custom-apprun "$OUT/AppRun"
+)
 (
     cd "$OUT"
-    LDAI_OUTPUT="$NAME.AppImage" "$tool" --appdir "$APPDIR" \
-        --executable "$APPDIR/usr/bin/dvd-player" \
-        --executable "$APPDIR/usr/bin/dvd-packer-gui" \
-        --executable "$APPDIR/usr/bin/dvd-packer-cli" \
-        --library "$APPDIR/usr/lib/libmpv.so.2" \
-        --desktop-file "$OUT/interdvd.desktop" \
-        --icon-file "$ROOT/packaging/icons/interdvd.svg" \
-        --custom-apprun "$OUT/AppRun" \
-        --output appimage
+    LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$tool" "${linuxdeploy_args[@]}"
+)
+
+# Licences of the distribution libraries that were bundled. Their licence
+# texts require their copyright notices, and the Debian copyright files refer
+# to /usr/share/common-licenses for the licence texts themselves. A library
+# without a copyright file fails the build. The libraries built with libmpv
+# (libmpv, FFmpeg, libplacebo) are covered by the libmpv folder.
+bundled="$doc/bundled-libraries"
+mkdir -p "$bundled/common-licenses"
+while IFS= read -r lib; do
+    case "$(basename "$lib")" in
+        libmpv.so* | libav*.so* | libsw*.so* | libplacebo.so*) continue ;;
+    esac
+    # The AppDir holds copies: the package owns the system file the dynamic
+    # linker resolves the same soname to. dpkg records either the /lib path or
+    # the /usr/lib path (usrmerge), so both forms are tried.
+    name=$(basename "$lib")
+    # The cache is read into a variable: awk exiting early would close a pipe on ldconfig.
+    cache=$(ldconfig -p)
+    system=$(awk -v n="$name" '$1 == n { print $NF; exit }' <<<"$cache")
+    # Private libraries (for example PulseAudio's) are not in the linker cache.
+    [ -n "$system" ] || system=$(find /usr/lib -name "$name" -print -quit 2>/dev/null)
+    owner=""
+    if [ -n "$system" ]; then
+        for candidate in "$system" "$(readlink -f "$system")" "/usr$system"; do
+            owner=$(dpkg -S "$candidate" 2>/dev/null | head -n 1 | cut -d: -f1) || true
+            [ -z "$owner" ] || break
+        done
+    fi
+    if [ -z "$owner" ]; then
+        echo "no installed package owns $lib" >&2
+        exit 1
+    fi
+    copyright="/usr/share/doc/$owner/copyright"
+    if [ ! -f "$copyright" ]; then
+        echo "no copyright file for $owner ($lib)" >&2
+        exit 1
+    fi
+    cp "$copyright" "$bundled/$owner.copyright"
+    # grep exits 1 when the file cites no common-licenses text: that is not an error.
+    # A name ends with a letter, digit or '+', so a sentence's full stop is not part of it.
+    { grep -oE '/usr/share/common-licenses/[A-Za-z0-9]([A-Za-z0-9.+-]*[A-Za-z0-9+])?' "$copyright" || true; } | sort -u |
+        while IFS= read -r text; do cp -L "$text" "$bundled/common-licenses/"; done
+done < <(find "$APPDIR/usr/lib" -type f \( -name '*.so' -o -name '*.so.*' \) | sort)
+
+(
+    cd "$OUT"
+    LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" LDAI_OUTPUT="$NAME.AppImage" \
+        "$tool" --appdir "$APPDIR" --output appimage
 )
 echo "AppImage: $OUT/$NAME.AppImage"
