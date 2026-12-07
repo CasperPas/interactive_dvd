@@ -8,9 +8,6 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-
 use anyhow::{Context, anyhow};
 use clap::Parser;
 use dvd_mpv_sys::MpvLibrary;
@@ -119,6 +116,9 @@ fn run_window(
     open_requests: OpenRequests,
     create: eframe::AppCreator<'_>,
 ) -> anyhow::Result<()> {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
     let event_loop = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event()
         .build()
         .map_err(|e| anyhow!("window: {e}"))?;
