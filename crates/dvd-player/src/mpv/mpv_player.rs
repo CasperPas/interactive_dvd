@@ -46,13 +46,6 @@ impl MpvPlayer {
             // would otherwise stay paused after its seek.
             ("keep-open-pause", "no"),
             ("hr-seek", "yes"),
-            // A track switch makes mpv refresh the demuxer at the playback
-            // time. If a seek arrives before that refresh runs, mpv keeps the
-            // refresh flag on a local file (no seekable cache) and drops the
-            // keyframe at the seek position, so the decoder starts from a
-            // non-keyframe ("Could not find ref with POC 0"). A seekable cache
-            // makes mpv clear the flag on the seek.
-            ("demuxer-seekable-cache", "yes"),
             ("hwdec", "auto-safe"),
             ("screenshot-format", "png"),
             // The renderer never blocks for a frame's display time (the UI

@@ -183,9 +183,9 @@ impl DvdRuntime {
             let traced = actions.iter().filter(|a| is_traced(a)).count();
             trace.extend((0..traced).map(|_| TraceLine::capture(&self.vm, false)));
         }
-        // A cell start selects tracks itself, after its seek: the track
-        // switch's refresh seek (see `demuxer-seekable-cache` in
-        // mpv_player.rs) then follows the cell's seek instead of preceding it.
+        // A cell start selects tracks itself, after its seek: switching
+        // tracks first makes mpv's refresh seek collide with the exact seek
+        // (video decoded from the wrong place until the next keyframe).
         let starts_cell = actions.iter().any(|a| matches!(a, Action::PlayCell { .. }));
         for action in actions {
             if !(starts_cell && matches!(action, Action::SelectStreams(_))) {
