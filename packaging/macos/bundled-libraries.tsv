@@ -1,0 +1,28 @@
+# Licence of each library the macOS package bundles, one row per owner. make-macos-dmg.sh
+# stops on a library whose owner has no row, and on a GPL-only licence.
+#
+# Columns (tab-separated; "-" = not applicable):
+#   owner    Homebrew formula name, or ffmpeg / mpv / libplacebo for libraries built by
+#            tools/make-lgpl-libmpv.sh into the libmpv prefix
+#   version  the version built from source; "-" = the Homebrew Cellar version in use
+#   licence  the SPDX expression the package relies on (where a library is offered under
+#            several licences, the one chosen; see the notes in each package's README)
+#   homepage upstream project
+#   files    licence texts copied into Licences/bundled-libraries/<owner>/:
+#            cellar:NAME is in the formula's Cellar version folder, repo:NAME in packaging/licenses
+owner	version	licence	homepage	files
+ffmpeg	7.1.1	LGPL-3.0-or-later	https://ffmpeg.org	repo:LGPL-3.0.txt
+mpv	0.42.0	LGPL-2.1-or-later	https://mpv.io	repo:LGPL-2.1.txt
+libplacebo	v7.387.0	LGPL-2.1-or-later	https://code.videolan.org/videolan/libplacebo	repo:LGPL-2.1.txt
+libass	-	ISC	https://github.com/libass/libass	cellar:COPYING
+freetype	-	FTL	https://freetype.org	cellar:LICENSE.TXT
+fribidi	-	LGPL-2.1-or-later	https://github.com/fribidi/fribidi	cellar:COPYING
+harfbuzz	-	MIT	https://github.com/harfbuzz/harfbuzz	cellar:COPYING
+libunibreak	-	Zlib	https://github.com/adah1972/libunibreak	cellar:LICENCE
+dav1d	-	BSD-2-Clause	https://code.videolan.org/videolan/dav1d	cellar:COPYING
+libpng	-	libpng-2.0	http://www.libpng.org/pub/png/libpng.html	cellar:LICENSE
+brotli	-	MIT	https://github.com/google/brotli	cellar:LICENSE
+glib	-	LGPL-2.1-or-later	https://gitlab.gnome.org/GNOME/glib	cellar:LGPL-2.1-or-later.txt
+graphite2	-	LGPL-2.1-or-later	https://graphite.sil.org	cellar:LICENSE cellar:COPYING
+gettext	-	LGPL-2.1-or-later	https://www.gnu.org/software/gettext	repo:LGPL-2.1.txt
+pcre2	-	BSD-3-Clause WITH PCRE2-exception	https://github.com/PCRE2Project/pcre2	cellar:LICENCE.md

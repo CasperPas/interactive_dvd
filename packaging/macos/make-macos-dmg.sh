@@ -1,68 +1,168 @@
 #!/usr/bin/env bash
-# Makes the macOS universal .dmg of InterDVD in two stages, because the LGPL libmpv
-# and its dependencies are compiled natively on each architecture:
+# Makes the macOS .dmg of InterDVD. libmpv and its dependencies are compiled natively on
+# each architecture (tools/make-lgpl-libmpv.sh plus Homebrew), so the work is in stages:
 #
 #   make-macos-dmg.sh slice LIBMPV_PREFIX OUT_DIR
 #       On one Mac (Apple Silicon or Intel): compile the three programs for this
-#       machine's architecture and collect libmpv (from tools/make-lgpl-libmpv.sh)
-#       with every non-system library it needs into OUT_DIR/{bin,lib}, install
-#       names rewritten to @rpath.
+#       machine's architecture and collect libmpv with every non-system library it needs
+#       into OUT_DIR/{bin,lib}, install names rewritten to @rpath. Also writes OUT_DIR/ARCH
+#       and OUT_DIR/LIBRARIES.tsv (library file, owner, source file).
+#
+#   make-macos-dmg.sh single SLICE OUT_DIR
+#       Lays out one slice as the apps and the command-line packer and writes
+#       OUT_DIR/InterDVD-<version>-macos-<arch>.dmg.
 #
 #   make-macos-dmg.sh merge SLICE_ARM64 SLICE_X86_64 OUT_DIR
-#       Join both slices with lipo into universal binaries and libraries, lay out
-#       "InterDVD Player.app" (libmpv in Contents/Frameworks), "InterDVD Packer.app"
-#       and the command-line packer with the notices, sign ad hoc and write
-#       OUT_DIR/InterDVD-<version>-macos-universal.dmg.
+#       Joins both slices with lipo and writes OUT_DIR/InterDVD-<version>-macos-universal.dmg.
 #
-# Status: written and statically checked (shellcheck) on Windows; not yet run on a
-# Mac. Builds are signed ad hoc only and not notarised (see docs/user-guide.md).
-# ffmpeg (the program) is never bundled; libmpv's FFmpeg libraries are.
+# Every app has libmpv and its libraries in Contents/Frameworks, the licence texts of
+# those libraries in Licences/bundled-libraries (owners and licences: bundled-libraries.tsv),
+# an icon made from packaging/icons/interdvd.svg, and LSMinimumSystemVersion set to the
+# highest minos of its Mach-O files. Each dylib is signed, then each app, ad hoc.
+#
+# Status: the arm64 .dmg was built on Apple Silicon (macOS 27) and run from the mounted image;
+# the Intel slice and the universal merge are written but have not run on a Mac. Builds are
+# signed ad hoc only and not notarised (see docs/deployment-guide.md). ffmpeg (the program)
+# is never bundled; libmpv's FFmpeg libraries are.
 
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
 VERSION=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$ROOT/Cargo.toml" | head -n 1)
 BINS=(dvd-player dvd-packer-gui dvd-packer-cli)
+LIBRARY_TABLE="$HERE/bundled-libraries.tsv"
+ICON_SVG="$ROOT/packaging/icons/interdvd.svg"
+ICON_KEY='  <key>CFBundleIconFile</key><string>interdvd</string>'
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
 
 die() { echo "error: $*" >&2; exit 1; }
 
-# Non-system libraries a Mach-O file links to (absolute paths).
-deps_of() {
-    otool -L "$1" | tail -n +2 | awk '{print $1}' |
-        grep -v -e '^/usr/lib/' -e '^/System/' -e '^@' || true
+# Resolves symlinks: prints the real absolute path of a file.
+real_path() {
+    local p=$1 link dir
+    while [ -L "$p" ]; do
+        link=$(readlink "$p")
+        case "$link" in
+            /*) p=$link ;;
+            *) p=$(dirname "$p")/$link ;;
+        esac
+    done
+    dir=$(cd "$(dirname "$p")" && pwd -P)
+    echo "$dir/$(basename "$p")"
 }
 
-# Copies libmpv and, recursively, every non-system library it needs into $2,
-# then points all their references at @rpath (resolved via @loader_path).
-collect_libs() {
-    local libmpv=$1 dest=$2 queue=("$1") seen=" " lib dep name
+# Install names a Mach-O file links to, without its own id and without system libraries.
+load_refs() {
+    local id
+    id=$(otool -D "$1" | sed -n 2p)
+    otool -L "$1" | sed -n '2,$p' | awk '{print $1}' |
+        grep -v -e '^/usr/lib/' -e '^/System/' | grep -v -x -F -e "$id" || true
+}
+
+# The LC_RPATH search paths of a Mach-O file, one per line.
+rpaths_of() {
+    otool -l "$1" | awk '/cmd LC_RPATH/ { want = 1; next } want && /path / { print $2; want = 0 }'
+}
+
+# Real path of the library that a reference names, as seen from the file making the reference.
+resolve_ref() {
+    local from=$1 ref=$2 dir rp rel cand=""
+    dir=$(cd "$(dirname "$from")" && pwd -P)
+    case "$ref" in
+        /*) cand=$ref ;;
+        @loader_path/*) cand=$dir/${ref#@loader_path/} ;;
+        @rpath/*)
+            rel=${ref#@rpath/}
+            while IFS= read -r rp; do
+                [ -n "$rp" ] || continue
+                rp=${rp/#@loader_path/$dir}
+                if [ -f "$rp/$rel" ]; then cand=$rp/$rel; break; fi
+            done <<<"$(rpaths_of "$from")"
+            ;;
+        *) die "unexpected install name $ref in $from" ;;
+    esac
+    [ -n "$cand" ] && [ -f "$cand" ] || die "cannot find $ref (needed by $from)"
+    real_path "$cand"
+}
+
+# Owner key (a row of bundled-libraries.tsv) of a library: its Homebrew formula, or the
+# project it was built from source in the libmpv prefix.
+owner_of() { # prefix real_path
+    local prefix=$1 lib=$2 base rest
+    case "$lib" in
+        "$prefix"/lib/*)
+            base=$(basename "$lib")
+            case "$base" in
+                libmpv.*) echo mpv ;;
+                libplacebo.*) echo libplacebo ;;
+                libav*.dylib | libsw*.dylib) echo ffmpeg ;;
+                *) die "no owner for $lib in the libmpv prefix" ;;
+            esac
+            ;;
+        */Cellar/*)
+            rest=${lib#*/Cellar/}
+            echo "${rest%%/*}"
+            ;;
+        *) die "$lib is neither in the libmpv prefix nor in Homebrew" ;;
+    esac
+}
+
+# The Homebrew Cellar folder of a formula version that holds a library (".../Cellar/NAME/VERSION").
+cellar_version_dir() {
+    local rest=${1#*/Cellar/} formula
+    formula=${rest%%/*}
+    rest=${rest#*/}
+    echo "${1%%/Cellar/*}/Cellar/$formula/${rest%%/*}"
+}
+
+# Copies libmpv and, recursively, every non-system library it needs into DEST, one copy per
+# real file. References become @rpath/<file name>, search paths are reduced to @loader_path,
+# and each library is recorded in MANIFEST as: file name, owner, real source path.
+collect_libs() { # prefix dest manifest libmpv_real_path
+    local prefix=$1 dest=$2 manifest=$3 libmpv=$4
+    local queue=("$libmpv") lib name ref target existing rps rp f
+    : >"$manifest"
     mkdir -p "$dest"
-    while [ ${#queue[@]} -gt 0 ]; do
+    while [ "${#queue[@]}" -gt 0 ]; do
         lib=${queue[0]}
         queue=("${queue[@]:1}")
-        lib=$(cd "$(dirname "$lib")" && pwd -P)/$(basename "$lib")
         name=$(basename "$lib")
-        case "$seen" in *" $name "*) continue ;; esac
-        seen="$seen$name "
-        cp -L "$lib" "$dest/$name"
+        existing=$(awk -F'\t' -v n="$name" '$1 == n { print $3 }' "$manifest")
+        if [ -n "$existing" ]; then
+            [ "$existing" = "$lib" ] || die "two different files are named $name: $existing and $lib"
+            continue
+        fi
+        cp "$lib" "$dest/$name"
         chmod u+w "$dest/$name"
-        while IFS= read -r dep; do
-            [ -n "$dep" ] && queue+=("$dep")
-        done < <(deps_of "$lib")
+        printf '%s\t%s\t%s\n' "$name" "$(owner_of "$prefix" "$lib")" "$lib" >>"$manifest"
+        while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            target=$(resolve_ref "$lib" "$ref")
+            install_name_tool -change "$ref" "@rpath/$(basename "$target")" "$dest/$name"
+            queue+=("$target")
+        done <<<"$(load_refs "$lib")"
     done
     for f in "$dest"/*.dylib; do
         install_name_tool -id "@rpath/$(basename "$f")" "$f"
-        while IFS= read -r dep; do
-            [ -n "$dep" ] || continue
-            install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$f"
-        done < <(deps_of "$f")
-        install_name_tool -add_rpath @loader_path "$f" 2>/dev/null || true
+        rps=$(rpaths_of "$f")
+        while IFS= read -r rp; do
+            case "$rp" in
+                "" | @*) ;;
+                *) install_name_tool -delete_rpath "$rp" "$f" ;;
+            esac
+        done <<<"$rps"
+        case $'\n'"$rps"$'\n' in
+            *$'\n'@loader_path$'\n'*) ;;
+            *) install_name_tool -add_rpath @loader_path "$f" ;;
+        esac
     done
-    [ -f "$dest/$(basename "$libmpv")" ] || die "libmpv missing after collection"
 }
 
 slice() {
-    local prefix=${1:?LIBMPV_PREFIX} out=${2:?OUT_DIR} arch target
+    local prefix=${1:?LIBMPV_PREFIX} out=${2:?OUT_DIR} arch target b
+    prefix=$(cd "$prefix" && pwd -P)
     arch=$(uname -m)
     case "$arch" in
         arm64) target=aarch64-apple-darwin ;;
@@ -70,16 +170,18 @@ slice() {
         *) die "unknown architecture $arch" ;;
     esac
     rm -rf "$out" && mkdir -p "$out/bin"
+    out=$(cd "$out" && pwd -P)
     (cd "$ROOT" && cargo build --release --locked --target "$target" \
         -p dvd-player -p dvd-packer-gui -p dvd-packer-cli)
     for b in "${BINS[@]}"; do cp "$ROOT/target/$target/release/$b" "$out/bin/"; done
-    collect_libs "$prefix/lib/libmpv.2.dylib" "$out/lib"
+    collect_libs "$prefix" "$out/lib" "$out/LIBRARIES.tsv" "$(real_path "$prefix/lib/libmpv.2.dylib")"
     echo "$arch" >"$out/ARCH"
     echo "slice $arch -> $out"
 }
 
-# Writes an app bundle's Info.plist.
-info_plist() { # name exe id
+# Writes an app bundle's Info.plist. Args: name, executable, identifier, minimum macOS
+# version, extra keys (may be empty).
+info_plist() {
     cat <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -92,12 +194,11 @@ info_plist() { # name exe id
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
-  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSMinimumSystemVersion</key><string>$4</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>Copyright 2026 Le Tuan Linh. Apache-2.0.</string>
 EOF
-    # Optional extra keys (the player's document types), inserted before </dict>.
-    if [ -n "${4:-}" ]; then printf '%s\n' "$4"; fi
+    if [ -n "${5:-}" ]; then printf '%s\n' "$5"; fi
     cat <<'EOF'
 </dict>
 </plist>
@@ -134,16 +235,168 @@ player_document_types() {
 EOF
 }
 
+# Highest minos (minimum macOS version) of the given Mach-O files.
+highest_minos() {
+    local f
+    for f in "$@"; do vtool -show-build "$f" | awk '$1 == "minos" { print $2 }'; done |
+        sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
+}
+
+# The bundled-libraries.tsv row of an owner, with its fields after the owner.
+table_row() {
+    local row
+    row=$(awk -F'\t' -v o="$1" '$1 == o' "$LIBRARY_TABLE" | head -n 1)
+    [ -n "$row" ] || die "no licence row for $1 in bundled-libraries.tsv"
+    echo "$row"
+}
+
+# Writes an .icns of the app icon: rendered from the SVG by AppKit, resized with sips,
+# packed with iconutil. Arg: output file.
+make_icns() {
+    local out=$1 iconset="$WORK/interdvd.iconset" master="$WORK/interdvd-1024.png" s
+    mkdir -p "$iconset"
+    swift "$HERE/render-svg-to-png.swift" "$ICON_SVG" "$master" 1024 >/dev/null
+    for s in 16 32 128 256 512; do
+        sips -z "$s" "$s" "$master" --out "$iconset/icon_${s}x${s}.png" >/dev/null
+        sips -z "$((s * 2))" "$((s * 2))" "$master" --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$iconset" -o "$out"
+}
+
+# Copies each owner's licence texts into OUT/<owner>/ and writes OUT/README.txt: one line
+# per bundled file with its owner, version, licence, minimum macOS version and homepage.
+bundle_licences() { # manifest out lib_dir
+    local manifest=$1 out=$2 lib=$3 name owner source row version spdx homepage files f src dir
+    mkdir -p "$out"
+    {
+        echo "Libraries bundled in InterDVD Player.app/Contents/Frameworks, one line per file."
+        echo "The licence texts of each owner are in the folder of that name."
+        echo
+        printf '%-28s %-12s %-14s %-36s %-8s %s\n' File Owner Version Licence minOS Homepage
+    } >"$out/README.txt"
+    while IFS=$'\t' read -r name owner source; do
+        row=$(table_row "$owner")
+        IFS=$'\t' read -r _ version spdx homepage files <<<"$row"
+        case "$spdx" in
+            GPL* | AGPL*) die "$owner is licensed $spdx only, which cannot be bundled" ;;
+        esac
+        dir=$(cellar_version_dir "$source")
+        if [ "$version" = - ]; then version=$(basename "$dir"); fi
+        if [ ! -d "$out/$owner" ]; then
+            mkdir -p "$out/$owner"
+            for f in $files; do
+                case "$f" in
+                    cellar:*) src=$dir/${f#cellar:} ;;
+                    repo:*) src=$ROOT/packaging/licenses/${f#repo:} ;;
+                    *) die "bad licence entry $f for $owner" ;;
+                esac
+                [ -f "$src" ] || die "licence text missing: $src"
+                cp "$src" "$out/$owner/"
+            done
+        fi
+        printf '%-28s %-12s %-14s %-36s %-8s %s\n' "$name" "$owner" "$version" "$spdx" \
+            "$(highest_minos "$lib/$name")" "$homepage" >>"$out/README.txt"
+    done <"$manifest"
+    cat >>"$out/README.txt" <<'EOF'
+
+Where a library is offered under several licences, the one listed is the one this package
+relies on: FreeType under the FreeType Licence (its LICENSE.TXT also reproduces the GPL text),
+graphite2 under the LGPL 2.1.
+FFmpeg, mpv and libplacebo are compiled from the sources named in libmpv/SOURCE.txt. The other
+libraries are the Homebrew formulas named by the Version column (Homebrew-core sources).
+EOF
+}
+
+# Every Mach-O file of the package may load only system libraries and @rpath entries, and
+# may search only @rpath, @loader_path and @executable_path.
+check_package_links() { # stage
+    local f ref rp
+    while IFS= read -r f; do
+        while IFS= read -r ref; do
+            case "$ref" in
+                /usr/lib/* | /System/* | @rpath/*) ;;
+                *) die "$f loads $ref" ;;
+            esac
+        done < <(otool -L "$f" | sed -n '2,$p' | awk '{print $1}')
+        while IFS= read -r rp; do
+            case "$rp" in
+                "" | @*) ;;
+                *) die "$f searches $rp" ;;
+            esac
+        done < <(rpaths_of "$f")
+    done < <(find "$1" -type f \( -name '*.dylib' -o -path '*/MacOS/*' -o -path '*/Command line/*' \))
+}
+
+# Lays out, signs and packs one set of binaries into OUT/NAME.dmg.
+# Args: name, bin dir, lib dir, LIBRARIES.tsv, out dir.
+make_dmg() {
+    local name=$1 bin=$2 lib=$3 manifest=$4 out=$5
+    local stage="$WORK/$name" player packer lic f player_min packer_min
+    player="$stage/InterDVD Player.app/Contents"
+    packer="$stage/InterDVD Packer.app/Contents"
+    lic="$stage/Licences"
+    mkdir -p "$player/MacOS" "$player/Frameworks" "$player/Resources" \
+        "$packer/MacOS" "$packer/Resources" "$stage/Command line" \
+        "$lic/libmpv" "$lic/bundled-libraries" "$out"
+    cp "$bin/dvd-player" "$player/MacOS/"
+    cp "$lib/"*.dylib "$player/Frameworks/"
+    cp "$bin/dvd-packer-gui" "$packer/MacOS/"
+    cp "$bin/dvd-packer-cli" "$stage/Command line/"
+    make_icns "$player/Resources/interdvd.icns"
+    cp "$player/Resources/interdvd.icns" "$packer/Resources/"
+
+    player_min=$(highest_minos "$player/MacOS/dvd-player" "$player/Frameworks/"*.dylib)
+    packer_min=$(highest_minos "$packer/MacOS/dvd-packer-gui")
+    info_plist "InterDVD Player" dvd-player org.interdvd.player "$player_min" \
+        "$ICON_KEY"$'\n'"$(player_document_types)" >"$player/Info.plist"
+    info_plist "InterDVD Packer" dvd-packer-gui org.interdvd.packer "$packer_min" \
+        "$ICON_KEY" >"$packer/Info.plist"
+
+    cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$lic/"
+    cp "$ROOT/packaging/LIBMPV-SOURCE-unix.txt" "$lic/libmpv/SOURCE.txt"
+    cp "$ROOT/packaging/licenses/"*.txt "$lic/libmpv/"
+    bundle_licences "$manifest" "$lic/bundled-libraries" "$lib"
+    (cd "$ROOT" && cargo about generate --config packaging/third-party-notices/about.toml \
+        --workspace packaging/third-party-notices/about.hbs \
+        -o "$lic/THIRD-PARTY-NOTICES.html")
+    if [ -n "$(find "$stage" -type f \( -iname 'ffmpeg*' -o -iname 'ffprobe*' \))" ]; then
+        die "an ffmpeg program ended up in the package"
+    fi
+    check_package_links "$stage"
+
+    # install_name_tool and lipo invalidate signatures. Each dylib is signed first, then the
+    # executable and the app that contains it; --deep is not used.
+    for f in "$player/Frameworks/"*.dylib; do codesign --force -s - "$f"; done
+    codesign --force -s - "$player/MacOS/dvd-player"
+    codesign --force -s - "$stage/InterDVD Player.app"
+    codesign --force -s - "$packer/MacOS/dvd-packer-gui"
+    codesign --force -s - "$stage/InterDVD Packer.app"
+    codesign --force -s - "$stage/Command line/dvd-packer-cli"
+    for f in "$player/Frameworks/"*.dylib; do codesign --verify --strict "$f"; done
+    codesign --verify --deep --strict "$stage/InterDVD Player.app"
+    codesign --verify --deep --strict "$stage/InterDVD Packer.app"
+    codesign --verify --strict "$stage/Command line/dvd-packer-cli"
+
+    ln -s /Applications "$stage/Applications"
+    hdiutil create -volname "InterDVD $VERSION" -srcfolder "$stage" -ov -format UDZO \
+        "$out/$name.dmg"
+    echo "dmg: $out/$name.dmg"
+}
+
+single() {
+    local slice=${1:?SLICE} out=${2:?OUT_DIR} arch
+    arch=$(cat "$slice/ARCH")
+    make_dmg "InterDVD-$VERSION-macos-$arch" "$slice/bin" "$slice/lib" "$slice/LIBRARIES.tsv" "$out"
+}
+
 merge() {
-    local arm=${1:?SLICE_ARM64} x86=${2:?SLICE_X86_64} out=${3:?OUT_DIR}
+    local arm=${1:?SLICE_ARM64} x86=${2:?SLICE_X86_64} out=${3:?OUT_DIR} kind n f
     [ "$(cat "$arm/ARCH")" = arm64 ] || die "$arm is not the arm64 slice"
     [ "$(cat "$x86/ARCH")" = x86_64 ] || die "$x86 is not the x86_64 slice"
-    local name="InterDVD-$VERSION-macos-universal"
-    local stage="$out/$name" uni="$out/universal"
-    rm -rf "$stage" "$uni" && mkdir -p "$stage" "$uni/bin" "$uni/lib"
+    local uni="$WORK/universal"
+    mkdir -p "$uni/bin" "$uni/lib"
     for kind in bin lib; do
         for f in "$arm/$kind"/*; do
-            local n
             n=$(basename "$f")
             [ -f "$x86/$kind/$n" ] || die "$n exists only in the arm64 slice"
             lipo -create "$f" "$x86/$kind/$n" -output "$uni/$kind/$n"
@@ -152,40 +405,12 @@ merge() {
             [ -f "$arm/$kind/$(basename "$f")" ] || die "$(basename "$f") exists only in the x86_64 slice"
         done
     done
-
-    local player="$stage/InterDVD Player.app/Contents" packer="$stage/InterDVD Packer.app/Contents"
-    mkdir -p "$player/MacOS" "$player/Frameworks" "$packer/MacOS" "$stage/Command line" \
-        "$stage/Licences/libmpv"
-    cp "$uni/bin/dvd-player" "$player/MacOS/"
-    cp "$uni/lib/"*.dylib "$player/Frameworks/"
-    info_plist "InterDVD Player" dvd-player org.interdvd.player "$(player_document_types)" >"$player/Info.plist"
-    cp "$uni/bin/dvd-packer-gui" "$packer/MacOS/"
-    info_plist "InterDVD Packer" dvd-packer-gui org.interdvd.packer >"$packer/Info.plist"
-    cp "$uni/bin/dvd-packer-cli" "$stage/Command line/"
-
-    cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$stage/Licences/"
-    cp "$ROOT/packaging/LIBMPV-SOURCE-unix.txt" "$stage/Licences/libmpv/SOURCE.txt"
-    cp "$ROOT/packaging/licenses/"*.txt "$stage/Licences/libmpv/"
-    (cd "$ROOT" && cargo about generate --config packaging/third-party-notices/about.toml \
-        --workspace packaging/third-party-notices/about.hbs \
-        -o "$stage/Licences/THIRD-PARTY-NOTICES.html")
-    if [ -n "$(find "$stage" -iname 'ffmpeg*' -o -iname 'ffprobe*')" ]; then
-        die "an ffmpeg program ended up in the package"
-    fi
-
-    # lipo and install_name_tool invalidate signatures; Apple Silicon needs one.
-    codesign --force --deep -s - "$stage/InterDVD Player.app"
-    codesign --force --deep -s - "$stage/InterDVD Packer.app"
-    codesign --force -s - "$stage/Command line/dvd-packer-cli"
-    ln -s /Applications "$stage/Applications"
-
-    hdiutil create -volname "InterDVD $VERSION" -srcfolder "$stage" -ov -format UDZO \
-        "$out/$name.dmg"
-    echo "dmg: $out/$name.dmg"
+    make_dmg "InterDVD-$VERSION-macos-universal" "$uni/bin" "$uni/lib" "$arm/LIBRARIES.tsv" "$out"
 }
 
 case "${1:-}" in
     slice) shift; slice "$@" ;;
+    single) shift; single "$@" ;;
     merge) shift; merge "$@" ;;
-    *) die "usage: make-macos-dmg.sh slice LIBMPV_PREFIX OUT_DIR | merge SLICE_ARM64 SLICE_X86_64 OUT_DIR" ;;
+    *) die "usage: make-macos-dmg.sh slice LIBMPV_PREFIX OUT_DIR | single SLICE OUT_DIR | merge SLICE_ARM64 SLICE_X86_64 OUT_DIR" ;;
 esac

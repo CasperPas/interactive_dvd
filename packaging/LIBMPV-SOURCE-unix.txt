@@ -16,9 +16,11 @@ Licence
   GPL-3.0.txt, which LGPL 3 incorporates).
 - libplacebo v7.387.0: GNU LGPL 2.1 or later.
 - Other libraries these link to and the packaging scripts copy alongside
-  (for example libass, FreeType, HarfBuzz, FriBidi from Homebrew on macOS or
-  the build system on Linux) keep their own licences; their files carry
-  their names.
+  (for example libass, FreeType, HarfBuzz, FriBidi, GLib and dav1d from
+  Homebrew on macOS, or the build system on Linux) keep their own licences.
+  On macOS the licence texts of each of them are in the Licences folder of
+  the app under bundled-libraries/, with a README.txt listing every bundled
+  file, its licence and its version.
 
 Source
 ------
