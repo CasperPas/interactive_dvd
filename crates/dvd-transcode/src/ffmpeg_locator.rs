@@ -91,9 +91,19 @@ impl FfmpegTools {
         if !is_hardware_encoder(encoder) {
             return true;
         }
-        Command::new(&self.ffmpeg)
+        // The probe must use the same quality flag as a real encode: ffmpeg on
+        // Intel Macs rejects VideoToolbox without `-q:v`, so the probe would
+        // pass where the encode fails.
+        let mut probe = Command::new(&self.ffmpeg);
+        probe
             .args(["-v", "error", "-f", "lavfi", "-i", "color=s=320x240:d=0.2"])
-            .args(["-frames:v", "1", "-c:v", encoder, "-f", "null", "-"])
+            .args(["-frames:v", "1", "-c:v", encoder]);
+        if encoder == "hevc_videotoolbox" {
+            let quality = crate::ffmpeg_command::videotoolbox_quality(24).to_string();
+            probe.args(["-q:v", &quality]);
+        }
+        probe
+            .args(["-f", "null", "-"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
