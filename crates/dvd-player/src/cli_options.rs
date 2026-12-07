@@ -62,7 +62,8 @@ pub struct CliOptions {
 
     /// Backdrop of the on-screen controls: blurred video, a flat
     /// translucent fill, or blur with an automatic fallback to flat when
-    /// its measured GPU time is too high.
+    /// its measured GPU time is too high. On macOS, where GPU time cannot be
+    /// measured, `auto` keeps the blur.
     #[arg(long, value_enum, default_value_t = BackdropMode::Auto)]
     pub backdrop: BackdropMode,
 }
