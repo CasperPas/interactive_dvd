@@ -168,3 +168,49 @@ impl CellClock {
         *self = Self::default();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn span(cell_ref: &str, start: f64, end: f64) -> CellSpan {
+        CellSpan {
+            cell_ref: cell_ref.to_owned(),
+            start,
+            end,
+        }
+    }
+
+    #[test]
+    fn a_seeked_cell_awaits_its_restart_and_track_switches_wait_for_it() {
+        let mut clock = CellClock::default();
+        let start = clock.begin(span("vts1t/v1c1", 0.0, 10.0), 0.0);
+        assert!(matches!(start, CellStart::Seek { .. }));
+        assert!(clock.awaiting_restart());
+        clock.on_restart();
+        assert!(!clock.awaiting_restart());
+    }
+
+    #[test]
+    fn a_play_through_start_does_not_await_a_restart() {
+        let mut clock = CellClock::default();
+        clock.begin(span("vts1t/v1c1", 0.0, 10.0), 0.0);
+        clock.on_restart();
+        assert_eq!(
+            clock.set_play_through(Some(span("vts1t/v1c2", 10.0, 20.0))),
+            Some(20.0 - END_MARGIN)
+        );
+        assert!(clock.on_time(10.0));
+        let start = clock.begin(span("vts1t/v1c2", 10.0, 20.0), 0.0);
+        assert!(matches!(start, CellStart::Continue { .. }));
+        assert!(!clock.awaiting_restart());
+    }
+
+    #[test]
+    fn clearing_the_clock_forgets_a_pending_restart() {
+        let mut clock = CellClock::default();
+        clock.begin(span("vts1t/v1c1", 0.0, 10.0), 0.0);
+        clock.clear();
+        assert!(!clock.awaiting_restart());
+    }
+}

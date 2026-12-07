@@ -74,6 +74,14 @@ pub struct DvdRuntime {
     pub(super) stats: RuntimeStats,
     pub(super) cell_end_dir: Option<PathBuf>,
     pub(super) seed: u64,
+    /// Track selection was deferred until the pending seek restarts playback.
+    pub(super) tracks_pending: bool,
+    /// A seek was given to mpv and playback has not restarted since.
+    pub(super) seek_in_flight: bool,
+    /// The file time of a seek held back until the one in flight restarts.
+    pub(super) seek_queued: Option<f64>,
+    /// The cell start's seek restarts playback: unpause then (if still playing).
+    pub(super) resume_after_seek: bool,
 }
 
 impl DvdRuntime {
@@ -103,6 +111,10 @@ impl DvdRuntime {
             stats: RuntimeStats::default(),
             cell_end_dir,
             seed,
+            tracks_pending: false,
+            seek_in_flight: false,
+            seek_queued: None,
+            resume_after_seek: false,
         }
     }
 
@@ -126,6 +138,10 @@ impl DvdRuntime {
         self.last_tick = None;
         self.detached = false;
         self.queue.clear();
+        self.tracks_pending = false;
+        self.seek_in_flight = false;
+        self.seek_queued = None;
+        self.resume_after_seek = false;
         mpv.set_pause(true);
     }
 
@@ -183,9 +199,8 @@ impl DvdRuntime {
             let traced = actions.iter().filter(|a| is_traced(a)).count();
             trace.extend((0..traced).map(|_| TraceLine::capture(&self.vm, false)));
         }
-        // A cell start selects tracks itself, after its seek: switching
-        // tracks first makes mpv's refresh seek collide with the exact seek
-        // (video decoded from the wrong place until the next keyframe).
+        // A cell start selects tracks itself (see `play_cell`): its stream
+        // choice is applied at the restart of its seek.
         let starts_cell = actions.iter().any(|a| matches!(a, Action::PlayCell { .. }));
         for action in actions {
             if !(starts_cell && matches!(action, Action::SelectStreams(_))) {
@@ -220,6 +235,7 @@ impl DvdRuntime {
             Action::Stop => {
                 mpv.set_pause(true);
                 self.clock.clear();
+                self.resume_after_seek = false;
                 self.still_deadline = None;
                 self.held_end = None;
                 self.overlay = OverlayState::default();
@@ -248,16 +264,32 @@ impl DvdRuntime {
         let start = self.clock.begin(span, f64::from(offset_ms) / 1000.0);
         match start {
             CellStart::Seek { to, stop_at } => {
-                // Seek before any track switch (see `step`).
+                // Stay paused until the seek restarts playback: the cell's
+                // tracks are applied then, and so is the resume (see
+                // `on_playback_restart`).
                 self.set_end(Some(stop_at), mpv);
-                mpv.seek_exact(to);
+                mpv.set_pause(true);
+                self.issue_seek(to, mpv);
                 self.apply_tracks(mpv);
-                mpv.set_pause(false);
+                self.resume_after_seek = true;
             }
             CellStart::Continue { stop_at } => {
                 self.set_end(Some(stop_at), mpv);
                 self.apply_tracks(mpv);
             }
+        }
+    }
+
+    /// Seeks mpv to `to` on the file timeline. A seek asked for while another
+    /// is still in flight waits for its restart: mpv would supersede or
+    /// interleave the two, and the decoder then starts from a non-keyframe
+    /// ("Could not find ref with POC").
+    pub(super) fn issue_seek(&mut self, to: f64, mpv: &MpvPlayer) {
+        if self.seek_in_flight {
+            self.seek_queued = Some(to);
+        } else {
+            self.seek_in_flight = true;
+            mpv.seek_exact(to);
         }
     }
 

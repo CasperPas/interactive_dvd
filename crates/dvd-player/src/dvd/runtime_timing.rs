@@ -28,10 +28,29 @@ impl DvdRuntime {
             }
             PlayerEvent::PlaybackRestart => {
                 self.clock.on_restart();
+                self.on_playback_restart(mpv);
                 self.check_eof(mpv);
             }
             PlayerEvent::EofReached(true) | PlayerEvent::Paused(true) => self.check_eof(mpv),
             _ => {}
+        }
+    }
+
+    /// A seek completed: issue the seek held back meanwhile, else apply the
+    /// track selection it deferred and resume playback of the cell it
+    /// started (not while the VM holds a still).
+    fn on_playback_restart(&mut self, mpv: &MpvPlayer) {
+        self.seek_in_flight = false;
+        if let Some(to) = self.seek_queued.take() {
+            self.issue_seek(to, mpv);
+            return;
+        }
+        if std::mem::take(&mut self.tracks_pending) {
+            self.apply_tracks(mpv);
+        }
+        if std::mem::take(&mut self.resume_after_seek) && self.vm.state().playback == Playback::Cell
+        {
+            mpv.set_pause(false);
         }
     }
 
@@ -185,7 +204,7 @@ impl DvdRuntime {
                 span.cell_ref
             );
             self.clock.on_seek();
-            mpv.seek_exact(target);
+            self.issue_seek(target, mpv);
             mpv.set_pause(false);
         }
     }
@@ -208,7 +227,7 @@ impl DvdRuntime {
         let _ = self.clock.set_play_through(None);
         if let super::cell_clock::CellStart::Seek { to, stop_at } = start {
             self.set_end(Some(stop_at), mpv);
-            mpv.seek_exact(to);
+            self.issue_seek(to, mpv);
             mpv.set_pause(false);
         }
         true
