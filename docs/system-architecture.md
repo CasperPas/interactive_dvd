@@ -123,6 +123,8 @@ Notes
   non-empty folder without that record, is refused, never wiped. An encode is reused only when its
   settings, the disc and the segment's sector ranges all match. The first failed encode cancels the
   others still running. The CLI default work directory is `<output>.work`, as in the GUI.
+  A pack that passes its read-back checks removes that directory
+  (the packer's own subfolders and files; anything else put beside them stays); a directory given with `--work` is kept.
 - Encoders are found per machine: each candidate gets a test encode (8-bit and 10-bit, time-limited and
   cancel-aware), and only the ones that pass are offered. Advanced encoder options are a checked list
   (`encoder_option_table`); they become ffmpeg arguments. Extra ffmpeg options must be listed by ffmpeg for the
@@ -355,8 +357,7 @@ Every package holds the three programs, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICE
 `cargo about` from cargo metadata, `packaging/third-party-notices/`) and a libmpv licence folder (LGPL
 2.1/3 and GPL 3 texts, `SOURCE.txt` naming the exact sources). The packaging scripts place the FFmpeg 9.1 program
 bundle with its licences and configuration (`ffmpeg/` beside the Windows programs, `Contents/Helpers/ffmpeg` and
-`Command line/ffmpeg` on macOS, `usr/lib/interdvd/ffmpeg` in the AppImage). Only the Windows packages with
-FFmpeg are built and checked so far; the scripts fail if an ffmpeg program ends up anywhere else in a package. libmpv is loaded at run time by file name (IDVD_LIBMPV, the
+`Command line/ffmpeg` on macOS, `usr/lib/interdvd/ffmpeg` in the AppImage). The scripts fail if an ffmpeg program ends up anywhere else in a package. libmpv is loaded at run time by file name (IDVD_LIBMPV, the
 program's folder, then the bundle's library folder), so replacing the file replaces the library.
 `.github/workflows/release.yml` runs `cargo deny check licenses` first, then the three package jobs, and
 drafts a release with macOS and Linux labelled unverified. Steps: [deployment guide](deployment-guide.md).
@@ -365,7 +366,7 @@ drafts a release with macOS and Linux labelled unverified. Steps: [deployment gu
 
 - The Linux AppImage was run only in containers (Ubuntu 22.04, 24.04 and Debian 13; Xvfb, software rendering).
   Its FFmpeg has no VAAPI encoder. It relies on desktop libraries that linuxdeploy leaves out (see the deployment guide).
-- Encoders not verified on hardware: Intel Quick Sync, AMD AMF, VAAPI, VideoToolbox (macOS) and AV1 NVENC (this
+- Encoders not verified on hardware: Intel Quick Sync, AMD AMF, VAAPI, H.264 VideoToolbox (macOS) and AV1 NVENC (this
   PC's RTX 3060 has no AV1 encoder). Their options come from the encoder help and have not been checked on a GPU.
 - Windows packages were made and run on Windows 11; the macOS arm64 `.dmg` was made and run on one Apple
   Silicon Mac (macOS 27). Intel and universal macOS builds are unverified. The Linux x86_64 AppImage was built

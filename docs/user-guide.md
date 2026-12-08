@@ -28,8 +28,8 @@ Settings (player volume, packer choices) are kept in `%APPDATA%\InterDVD` on Win
 
 ## ffmpeg (used for packing)
 
-The packer encodes video with ffmpeg. The Windows packages include FFmpeg 9.1 (LGPL 2.1 or later) beside the
-packer, so you do not install anything to pack (the macOS package with FFmpeg is not verified yet; the Linux AppImage was run in containers only).
+The packer encodes video with ffmpeg. The packages include FFmpeg 9.1 (LGPL 2.1 or later) beside the
+packer, so you do not install anything to pack (the Linux AppImage was run in containers only).
 The packer uses, in this order:
 
 1. the ffmpeg you choose: **Choose ffmpeg...** in the packer window, or `--ffmpeg <path>` in `dvd-packer-cli`;
@@ -63,8 +63,8 @@ not offered by that GPU. Intel Quick Sync, AMD AMF, VAAPI and VideoToolbox encod
    menus, change what plays first).
 4. Click **Save as...** to choose the output file, then **Start pack**. Progress shows per stage. You can
    cancel; starting again later resumes from the finished parts (the work folder next to the output,
-   `<name>.work`). A work folder belongs to one disc: if it was made for another disc (or by an older
-   version), packing stops and asks you to remove that folder or save the `.mkv` under another name.
+   `<name>.work`, which a successful pack removes). A work folder belongs to one disc: if it was made for
+   another disc (or by an older version), packing stops and asks you to remove that folder or save the `.mkv` under another name.
    Resume uses the ffmpeg you chose in the window when the unfinished pack did not record one; if that ffmpeg
    lacks the encoder, the window says so and asks you to choose another.
 
@@ -79,7 +79,8 @@ and a dictionary option takes only the picture and speed keys InterDVD allows fo
 (`crates/dvd-transcode/src/encoder_param_allow_list.rs`).
 
 Command line: `dvd-packer-cli pack <disc> -o out.mkv --preset fast-hevc-hardware` (`--help` lists every
-option; the work folder is `out.work` next to the output unless `--work <folder>` is given;
+option; the work folder is `out.work` next to the output unless `--work <folder>` is given, and
+a folder given that way is kept after the pack;
 `inspect <disc>` prints the disc's structure).
 
 Encoders and advanced options on the command line:
@@ -151,7 +152,7 @@ graphics, and keeps the blur on macOS); `--mute` starts muted this time only.
   decoding are untested. The macOS package was tried on
   one Apple Silicon Mac only (see Install). The borderless window's dragging, resizing and snapping have
   been checked by script only; if they misbehave, start with `--native-frame`.
-- Encoders not tried on this PC: Intel Quick Sync, AMD AMF, VAAPI and VideoToolbox (the Mac); AV1 NVENC needs
+- Encoders not tried: Intel Quick Sync, AMD AMF, VAAPI and H.264 VideoToolbox; AV1 NVENC needs
   a GPU with an AV1 encoder. A hardware encoder that fails its test is not offered; see the ffmpeg section.
 - Advanced options are checked against each encoder's option table (names, ranges, allowed values).
   **Test settings** runs a one-second encode with the chosen settings to check them with the encoder itself.

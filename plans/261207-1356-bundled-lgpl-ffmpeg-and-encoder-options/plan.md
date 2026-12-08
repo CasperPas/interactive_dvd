@@ -51,10 +51,10 @@ created: 2026-12-07
 |---|-------|--------|--------|---|
 | 1 | [Hidden processes and bundled lookup](./phase-01-hidden-ffmpeg-processes-and-bundled-lookup.md) | Done | 0.5d | - |
 | 2 | [LGPL FFmpeg build](./phase-02-lgpl-ffmpeg-build.md) | Done | 2d | - |
-| 3 | [Packages and licences](./phase-03-packages-and-licences.md) | Windows done; macOS, Linux unverified | 1.5d | 1, 2 |
+| 3 | [Packages and licences](./phase-03-packages-and-licences.md) | Windows and macOS arm64 done; Linux in containers only | 1.5d | 1, 2 |
 | 4 | [Encoder detection](./phase-04-encoder-detection.md) | Done | 1.5d | 1 |
 | 5 | [Advanced encoder options](./phase-05-advanced-encoder-options.md) | Done | 1.5d | 4 |
-| 6 | [Acceptance and docs](./phase-06-acceptance-and-docs.md) | Windows done; rest unverified | 1d | 3, 5 |
+| 6 | [Acceptance and docs](./phase-06-acceptance-and-docs.md) | Windows and macOS arm64 done; rest unverified | 1d | 3, 5 |
 
 Order: 1 first (removes the flashing at once). Then 2-3 and 4-5 can go side by side.
 
@@ -71,7 +71,7 @@ Order: 1 first (removes the flashing at once). Then 2-3 and 4-5 can go side by s
 
 ## Needs a person or other machine
 
-macOS build and check (the Mac); Intel and AMD encoders (this PC has only an RTX 3060: HEVC and H.264 NVENC
+macOS Intel and universal builds; Intel and AMD encoders (this PC has only an RTX 3060: HEVC and H.264 NVENC
 work, AV1 NVENC does not); a clean Windows VM.
 
 <!-- slug: bundled-lgpl-ffmpeg-and-encoder-options -->

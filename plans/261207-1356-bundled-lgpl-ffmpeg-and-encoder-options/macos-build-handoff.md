@@ -4,8 +4,8 @@ Makes `dist/InterDVD-0.2.0-macos-arm64.dmg`: the player, the packer app and the 
 libmpv and FFmpeg 9.1 inside. Run every command from the repository root in Terminal, one step at a time.
 A step that does not match its expected output: stop, keep the output, and send it back (see "When a step fails").
 
-Nothing here has run on a Mac yet. The commands are checked by reading only; the FFmpeg build and the
-`.dmg` script are the parts most likely to need a fix.
+Run on 2026-12-08 (Apple M5 Pro, macOS 27.0.1): every step passed with no script change. Results are in
+phase-06-acceptance-and-docs.md.
 
 ## 0. Get the code
 
@@ -154,4 +154,4 @@ Then, with Homebrew's ffmpeg out of the way (`brew unlink ffmpeg`; put it back a
 - The Intel slice and the universal `.dmg` need an Intel Mac (`make-macos-dmg.sh slice` on it, then `merge`).
 - The FFmpeg bundle is built for macOS 11.0 (`MACOSX_DEPLOYMENT_TARGET` default in `tools/make-lgpl-ffmpeg.sh`),
   so `LSMinimumSystemVersion` of the packer is 11.0 on both slices. Rust's default for Intel is lower.
-- Hardware encoders (VideoToolbox H.264 and HEVC) are listed by detection but not yet tried on a Mac.
+- HEVC VideoToolbox packs a disc; H.264 VideoToolbox is detected but has not packed one.

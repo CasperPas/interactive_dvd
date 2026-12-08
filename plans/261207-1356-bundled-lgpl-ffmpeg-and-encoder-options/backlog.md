@@ -73,7 +73,7 @@ Open issues that do not block the phase they were found in.
 ## Phase 6: acceptance and docs
 
 - **Not verified: installing the `.msi`.** Only an administrative extract was run (the packed copy from the extract ran the bundled FFmpeg). Installing over 0.1.0, then packing and playing from the installed folder, is open. So is a clean Windows machine or VM without Rust, ffmpeg or the VC++ runtime.
-- **Not verified: the macOS package with FFmpeg** (scripted and desk-checked). The Linux package was run in containers only (see "Linux acceptance" below), not on a physical desktop. The release workflow has not run.
+- **macOS arm64 verified 2026-12-08** (Apple M5 Pro, see phase 6 results), which closes the macOS "not built" items above except the Intel slice and `merge`. The Linux package was run in containers only (see "Linux acceptance" below), not on a physical desktop. The release workflow has not run.
 - **Not verified: encoders other than those on this PC.** Intel Quick Sync (AV1, HEVC, H.264, VP9), AMD AMF, VAAPI and VideoToolbox are listed as unusable here; their options are from the encoder help only. AV1 NVENC has no device on the RTX 3060. Media Foundation HEVC is refused (`E_FAIL` on frame submit on this GPU).
 - **Hover text not captured.** The automation script has no pointer step, so the tooltip on the ffmpeg label ("Uses FFmpeg under the LGPL 2.1") and on the Advanced controls was not seen in a capture.
 - **Ctrl-C from a background Git Bash task** (phase 1 item) is still not re-tested. The Ctrl-C checks here used the PowerShell harness, which creates its own console.

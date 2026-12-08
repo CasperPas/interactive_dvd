@@ -1,7 +1,7 @@
 ---
 phase: 6
 title: "Acceptance and docs"
-status: partial (Windows acceptance done; macOS, Linux, clean VM and .msi install not verified, see backlog)
+status: partial (Windows and macOS arm64 acceptance done; Linux desktop, clean VM and .msi install not verified, see backlog)
 priority: P1
 effort: "1d"
 dependencies: [3, 5]
@@ -62,6 +62,16 @@ Code changed in this phase: `packaging/windows/make-windows-packages.ps1` normal
 `..` path made the FFmpeg staging check fail); `crates/dvd-transcode/src/lib.rs` crate note on where ffmpeg comes from.
 Docs: `README.md`, `docs/user-guide.md`, `docs/system-architecture.md`, `docs/deployment-guide.md`,
 `docs/design-guidelines.md`, `packaging/windows/README.txt`, and the backlogs.
+
+## Results (2026-12-08, Apple M5 Pro, macOS 27.0.1)
+
+- macos-build-handoff.md steps 0 to 7 pass with no script change. Output went to `~/interdvd-out` instead of `dist`.
+- FFmpeg 9.1: PGP signature good; no GPL, nonfree or version 3 flag; checker `PASS`.
+- `.dmg`: three signatures verify; only `@rpath` and system libraries; packer minimum macOS 11.0.
+- Encoders found: SVT-AV1 and HEVC VideoToolbox (8 and 10-bit), H.264 VideoToolbox (8-bit). SVT-AV1 and HEVC
+  VideoToolbox packed NEF Beginner title 1 from the command line; every check `ok`. Cancel and resume: 11 of 12 reused.
+- The user checked both apps by hand: no problems found.
+- Found there: the work folder stayed after a successful pack. It is now removed (`--work` folders are kept).
 
 ## Risk Assessment
 Intel and AMD encoders and the Windows VM may be out of reach: ship them labelled unverified, do not claim them.

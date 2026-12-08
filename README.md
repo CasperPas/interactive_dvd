@@ -19,10 +19,10 @@ Using the packages: [docs/user-guide.md](docs/user-guide.md). Design and archite
 
 Early development. `dvd-packer-cli pack` and the `dvd-packer-gui` window convert a disc into one
 interactive `.mkv`; `dvd-player` plays it with its menus behind floating on-screen controls in a
-chromeless window. The Windows packages include FFmpeg 9.1 (LGPL 2.1 or later) as a separate, replaceable program.
+chromeless window. The packages include FFmpeg 9.1 (LGPL 2.1 or later) as a separate, replaceable program.
 Packages: Windows `.zip` and `.msi`, made and run on Windows 11 with the packaged FFmpeg (the `.msi` was
 extracted, not installed; installing over 0.1.0 and a clean Windows machine are untested); macOS Apple
-Silicon `.dmg` (made and run on an M5 Pro, macOS 27.0.1, before FFmpeg was bundled; the build with FFmpeg,
+Silicon `.dmg` (made and run on an M5 Pro, macOS 27.0.1, with the bundled FFmpeg;
 Intel and universal builds are unverified); Linux x86_64 `.AppImage` built on Ubuntu 22.04 with the
 bundled FFmpeg 9.1, and run in fresh Ubuntu 22.04, Ubuntu 24.04 and Debian 13 containers (Xvfb, software
 rendering, no ffmpeg or libva installed): the packer encodes a test disc with SVT-AV1, and the player plays
@@ -40,7 +40,7 @@ workflow has not run yet.
 ## Requirements
 
 - Rust toolchain with edition 2024 support (`rustup`, current stable).
-- **ffmpeg** for packing. The Windows packages carry FFmpeg 9.1 beside the packer and use it. Outside a package
+- **ffmpeg** for packing. The packages carry FFmpeg 9.1 beside the packer and use it. Outside a package
   (for example `cargo run`), ffmpeg 6 or later (or a 2023+ snapshot) is needed on `PATH`, or pass
   `--ffmpeg`. It runs as a subprocess and must have the concat, mpeg, Matroska and VobSub demuxers, the
   Matroska and ffmetadata muxers, and the encoder you choose. The lookup order is the ffmpeg you choose, the
@@ -54,7 +54,7 @@ workflow has not run yet.
   needs `brew install meson ninja nasm pkg-config libass` and `python3 -m pip install jinja2`), and
   `--libmpv PREFIX/lib/libmpv.2.dylib` or `IDVD_LIBMPV` points the player at it. Running from source on
   macOS, ffmpeg comes from `brew install ffmpeg` (the packer finds it in the Homebrew folders even when
-  started from Finder). The macOS package's own FFmpeg bundle is scripted and not yet built here.
+  started from Finder). The macOS package carries its own FFmpeg.
 
 ## Build
 
@@ -158,8 +158,9 @@ fails up front and names the software encoder (SVT-AV1) to use instead. `--encod
 checked against the encoder before the pack starts; a bad value stops it at once. The option IDs and
 ranges are in `pack --list-encoder-options`. Ctrl-C cancels (ffmpeg is stopped). Rerunning the same
 command resumes: extracted segments and segments already encoded with the same settings (and the
-same disc sectors) are reused. A work directory made for another disc is refused, never wiped. The
-work directory can be deleted after a successful pack. Corpus test of pack, cancel, resume and
+same disc sectors) are reused. A work directory made for another disc is refused, never wiped. A
+successful pack removes its default work directory; one given with `--work` is kept, as is the work
+directory of a cancelled or failed pack. Corpus test of pack, cancel, resume and
 manifest rebuild (work in `IDVD_PACK_SCRATCH`, default the system temp folder):
 
 ```sh
@@ -178,7 +179,7 @@ cargo run --release -p dvd-packer-gui
 - **Top bar:** open a `VIDEO_TS` folder or ISO image (buttons, or drop it on the window). The badge
   shows titles, menu PGCs, runtime, standard, resolution, frame rate and aspect. The output `.mkv`
   defaults to the disc name in the last output folder (your home folder at first); its work folder
-  is `<name>.work` beside it.
+  is `<name>.work` beside it, removed when the pack succeeds.
 - **ffmpeg row:** the detected ffmpeg, its version, where it comes from (included, from `PATH`, or chosen by
   you) and the video encoders that work (hardware encoders must pass a test encode), or the problem and a
   picker for the binary. Hover the word ffmpeg for its licence line.

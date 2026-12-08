@@ -6,7 +6,7 @@ network access; deployment means producing the packages and publishing them as r
 | OS | Package | Status |
 |---|---|---|
 | Windows x86_64 | `InterDVD-<version>-windows-x86_64.zip` (portable), `.msi` (per-user install) | Version 0.2.0 with FFmpeg 9.1: the `.zip` and the extracted `.msi` packed a disc with SVT-AV1 and HEVC NVENC on Windows 11 with `PATH` reduced to `System32`. Installing the `.msi` over 0.1.0, and a clean Windows machine, are not tested |
-| macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1, before FFmpeg was bundled. The FFmpeg build and the Intel and universal builds are scripted, not run |
+| macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1, with the bundled FFmpeg. The Intel and universal builds are scripted, not run |
 | Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Built on Ubuntu 22.04 with the bundled FFmpeg 9.1 (glibc 2.35 baseline). Run in fresh Ubuntu 22.04, Ubuntu 24.04 and Debian 13 containers (Xvfb, software rendering, no ffmpeg or libva): the packer lists svt-av1, packs a test disc with SVT-AV1 and the bundled ffprobe reads the result; the player plays the packed file's menu. Not run on a physical Linux desktop; FUSE mounting and GPU encoders are not tested. Published labelled unverified |
 
 Every package contains `dvd-player`, `dvd-packer-gui`, `dvd-packer-cli`, an LGPL libmpv as a separate

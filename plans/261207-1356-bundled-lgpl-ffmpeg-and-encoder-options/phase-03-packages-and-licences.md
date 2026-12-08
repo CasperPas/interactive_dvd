@@ -42,7 +42,7 @@ Put FFmpeg into the `.zip`, `.msi`, `.dmg` and `.AppImage`, with its notices and
 - [x] `.zip` and `.msi` (extracted with `msiexec /a`) pack a disc with `PATH` reduced to `System32`
 - [ ] `.msi` upgrade over the installed 0.1.0 works (a person installs it)
 - [ ] AppImage in a Debian container without ffmpeg packs a short disc; the player still plays (not run: no Docker here)
-- [ ] `.dmg` on the Mac packs from Finder and from the command line; signatures verify (see macos-build-handoff.md)
+- [x] `.dmg` on the Mac packs from Finder and from the command line; signatures verify (see macos-build-handoff.md)
 - [x] actionlint passes
 
 ## Risk Assessment
