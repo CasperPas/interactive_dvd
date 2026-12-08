@@ -23,12 +23,12 @@ chromeless window. The packages include FFmpeg 9.1 (LGPL 2.1 or later) as a sepa
 Packages: Windows `.zip` and `.msi`, made and run on Windows 11 with the packaged FFmpeg (the `.msi` was
 extracted, not installed; installing over 0.1.0 and a clean Windows machine are untested); macOS Apple
 Silicon `.dmg` (made and run on an M5 Pro, macOS 27.0.1, with the bundled FFmpeg;
-Intel and universal builds are unverified); Linux x86_64 `.AppImage` built on Ubuntu 22.04 with the
+the universal `.dmg` is unverified on Intel Macs); Linux x86_64 `.AppImage` built on Ubuntu 22.04 with the
 bundled FFmpeg 9.1, and run in fresh Ubuntu 22.04, Ubuntu 24.04 and Debian 13 containers (Xvfb, software
 rendering, no ffmpeg or libva installed): the packer encodes a test disc with SVT-AV1, and the player plays
 the packed file's menu. The Linux package has not run on a physical desktop; its FUSE mount, GPU encoders
-and hardware decoding are untested, and the included FFmpeg has no VAAPI encoder. The GitHub release
-workflow has not run yet.
+and hardware decoding are untested, and the included FFmpeg has no VAAPI encoder. The GitHub release workflow
+makes every package.
 
 ## Non-goals
 

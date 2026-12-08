@@ -6,7 +6,7 @@ network access; deployment means producing the packages and publishing them as r
 | OS | Package | Status |
 |---|---|---|
 | Windows x86_64 | `InterDVD-<version>-windows-x86_64.zip` (portable), `.msi` (per-user install) | Version 0.2.0 with FFmpeg 9.1: the `.zip` and the extracted `.msi` packed a disc with SVT-AV1 and HEVC NVENC on Windows 11 with `PATH` reduced to `System32`. Installing the `.msi` over 0.1.0, and a clean Windows machine, are not tested |
-| macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1, with the bundled FFmpeg. The Intel and universal builds are scripted, not run |
+| macOS arm64 (Apple Silicon) | `InterDVD-<version>-macos-arm64.dmg` | Built and run on an Apple M5 Pro, macOS 27.0.1, with the bundled FFmpeg. The universal `.dmg` is merged by the release workflow; its Intel half was started under Rosetta only, not on an Intel Mac |
 | Linux x86_64 | `InterDVD-<version>-linux-x86_64.AppImage` | Built on Ubuntu 22.04 with the bundled FFmpeg 9.1 (glibc 2.35 baseline). Run in fresh Ubuntu 22.04, Ubuntu 24.04 and Debian 13 containers (Xvfb, software rendering, no ffmpeg or libva): the packer lists svt-av1, packs a test disc with SVT-AV1 and the bundled ffprobe reads the result; the player plays the packed file's menu. Not run on a physical Linux desktop; FUSE mounting and GPU encoders are not tested. Published labelled unverified |
 
 Every package contains `dvd-player`, `dvd-packer-gui`, `dvd-packer-cli`, an LGPL libmpv as a separate
@@ -123,8 +123,10 @@ not needed for the package. Before testing a package, unlink Homebrew's ffmpeg (
 texts into `licences/`, and copies the FFmpeg programs and libraries into `ffmpeg/`. `single` lays out one
 slice as `InterDVD Player.app` (libmpv in `Contents/Frameworks`), `InterDVD Packer.app` (FFmpeg in
 `Contents/Helpers/ffmpeg`) and `Command line/dvd-packer-cli` (FFmpeg in `Command line/ffmpeg`), signs ad
-hoc inside out and writes the `.dmg` with `hdiutil`. The Intel slice (`slice` on an Intel Mac) and the
-`merge` command that joins both slices into a universal `.dmg` are scripted but have not run. The apps are
+hoc inside out and writes the `.dmg` with `hdiutil`. The release workflow makes the Intel slice
+(`slice` on an Intel Mac) and joins both with `merge` into a universal `.dmg`; a library that only one slice
+has (Homebrew versions differ on Intel) is copied as it is. A package needs the macOS release its Homebrew
+libraries were built for: 15 from the workflow. The apps are
 not notarised: macOS blocks the first start; users open them through System Settings > Privacy & Security >
 Open Anyway. Developer ID signing and notarisation are open (see the plan backlog).
 
@@ -160,10 +162,10 @@ used) and GPU encoders are untested. The included FFmpeg has no VAAPI encoder: V
 `.github/workflows/release.yml` runs on a `v*` tag or by hand. The jobs: licence gate; `ffmpeg-win64`
 (builds the Windows FFmpeg bundle in the builder image, cached on the pins' hash) and `source` (the source
 archive); the Windows job (`fetch-libmpv.ps1`, `fetch-ffmpeg.ps1`, `make-windows-packages.ps1`); the macOS
-slice jobs (arm64 on `macos-15`, x86_64 on `macos-15-intel`, each building FFmpeg natively) and the merge
-job; and the Linux job (builds FFmpeg, then the AppImage). On a tag it drafts a GitHub release with all
-files, the notes marking macOS and Linux unverified. A person publishes the draft after trying the packages.
-The workflow was checked with actionlint; it has not run yet on GitHub.
+slice jobs (arm64 on `macos-15`, x86_64 on `macos-15-intel`, each building FFmpeg natively) and the job
+that writes the arm64 and universal `.dmg`; and the Linux job (builds FFmpeg, then the AppImage). On a tag it drafts a GitHub release with all
+files; its notes say what is unverified. A person publishes the draft after trying the packages.
+To try the builds without a release, run it by hand on a branch (`gh workflow run release.yml --ref BRANCH`).
 
 ## Before publishing
 
