@@ -6,8 +6,7 @@
 # published beside the packages. The licence gate (`cargo deny check licenses`) runs first and
 # blocks every package job.
 #
-# Verification status: see docs/deployment-guide.md. This workflow has not run yet; the macOS
-# and Linux packages are published labelled unverified until a person has run them.
+# Verification status: see docs/deployment-guide.md. The release notes below say what is unverified.
 
 name: release
 
@@ -124,7 +123,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Dependencies
         run: |
-          brew install cmake ninja nasm pkg-config gnupg meson libass dav1d
+          brew install cmake ninja nasm pkg-config gnupg meson libass dav1d bash
           python3 -m pip install --break-system-packages jinja2
       - name: LGPL libmpv
         run: tools/make-lgpl-libmpv.sh "$RUNNER_TEMP/libmpv"
@@ -138,7 +137,7 @@ jobs:
           path: dist/slice-${{ matrix.arch }}
 
   macos:
-    name: macOS universal .dmg
+    name: macOS .dmg (arm64 and universal)
     needs: macos-slice
     runs-on: macos-15
     steps:
@@ -150,9 +149,11 @@ jobs:
         with:
           pattern: macos-slice-*
           path: dist
-      - name: Universal .dmg
+      - name: Apple Silicon and universal .dmg
         run: |
+          # Artifacts do not keep the executable bit.
           chmod +x dist/macos-slice-*/bin/* dist/macos-slice-*/ffmpeg/bin/*
+          packaging/macos/make-macos-dmg.sh single dist/macos-slice-arm64 dist
           packaging/macos/make-macos-dmg.sh merge dist/macos-slice-arm64 dist/macos-slice-x86_64 dist
       - uses: actions/upload-artifact@v6
         with:
@@ -207,8 +208,10 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           path: dist
+          # The packages only, not the slices and the FFmpeg bundle (their file names collide).
+          pattern: "{windows,macos,linux,ffmpeg-sources}"
           merge-multiple: true
-      - name: Draft release (macOS and Linux labelled unverified)
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -217,9 +220,9 @@ jobs:
           Packages of InterDVD (player, packer window, command-line packer).
 
           - Windows (.zip portable, .msi per-user install): tested on Windows 11.
-          - macOS .dmg: the Apple Silicon build was made and run on an M5 Pro (macOS 27.0.1)
-            before FFmpeg was added; the build with FFmpeg, and the universal (Apple Silicon and
-            Intel) build, are **unverified**. Signed ad hoc, not notarised: the first start is
+          - macOS .dmg: take arm64 for Apple Silicon, or universal for Apple Silicon and Intel. The
+            same sources, built for Apple Silicon on an M5 Pro (macOS 27.0.1), were tested by hand;
+            **Intel Macs are unverified**. Signed ad hoc, not notarised: the first start is
             blocked, so open the app, then use System Settings > Privacy & Security > Open Anyway.
           - Linux .AppImage (x86_64): built on Ubuntu 22.04 with FFmpeg 9.1, and run in containers
             (Ubuntu 22.04, Ubuntu 24.04 and Debian 13; software rendering, no physical desktop). It is
@@ -232,7 +235,6 @@ jobs:
           ffmpeg-sources-9.1.tar.xz, attached to this release. libmpv ships as a separate LGPL
           library that can be replaced; see the licence folder in each package.
           EOF
-          # Only the package files: the download also holds artifact folders (slices, FFmpeg bundles).
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
             --title "InterDVD $TAG" --notes-file notes.md \
             dist/*.zip dist/*.msi dist/*.dmg dist/*.AppImage dist/ffmpeg-sources-*.tar.xz
