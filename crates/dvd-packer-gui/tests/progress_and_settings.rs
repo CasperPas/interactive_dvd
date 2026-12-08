@@ -165,6 +165,7 @@ fn window_choices_become_the_pack_options_the_cli_builds() {
             source: "F:/DISC/VIDEO_TS".into(),
             output: "D:/out/disc.mkv".into(),
             work_dir: "D:/out/disc.work".into(),
+            keep_work_dir: false,
             ffmpeg: None,
             video: v.clone(),
             audio: audio.clone(),

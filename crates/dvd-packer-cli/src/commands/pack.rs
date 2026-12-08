@@ -51,6 +51,7 @@ pub fn run(args: &PackArgs) -> anyhow::Result<()> {
             .work
             .clone()
             .unwrap_or_else(|| default_work_dir(output)),
+        keep_work_dir: args.work.is_some(),
         ffmpeg: args.ffmpeg.clone(),
         video,
         audio,

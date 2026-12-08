@@ -70,6 +70,7 @@ pub mod track_options;
 pub mod track_readback;
 pub mod verify_output;
 pub mod vobsub_pair;
+pub mod work_dir_cleanup;
 
 pub use encode_presets::{Preset, check_settings, check_settings_probed};
 pub use encode_settings::{AudioCodec, AudioSettings, Deinterlace, VideoCodec, VideoSettings};

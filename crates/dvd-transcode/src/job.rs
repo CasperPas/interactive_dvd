@@ -4,7 +4,8 @@
 //! work directory that a rerun resumes from (extracted segments and encoded
 //! segments with unchanged settings are reused; joining and muxing are
 //! redone, they are cheap). A work directory made for another disc is
-//! refused. Progress goes out as [`PackEvent`]s; a
+//! refused. A successful pack removes its work directory unless told to keep
+//! it. Progress goes out as [`PackEvent`]s; a
 //! [`CancelToken`] stops the job and any running ffmpeg.
 
 use dvd_core::manifest::{apply_structure, build_navigation};
@@ -32,6 +33,7 @@ use crate::timestamp_probe::{keyframes, probe_packets};
 use crate::track_labels::source_title;
 use crate::track_options::check_track_options;
 use crate::verify_output::{VerifyInputs, verify_output};
+use crate::work_dir_cleanup::remove_work_dir;
 
 /// One pack of one disc.
 #[derive(Debug, Clone)]
@@ -205,6 +207,18 @@ impl PackJob {
         })?;
         checks.iter().for_each(|c| events.info(c.clone()));
         std::fs::rename(&part, &output).map_err(io_err(&output))?;
+        // The output is complete and checked from here on: leftovers are
+        // worth a warning, not a failed pack.
+        if !o.keep_work_dir {
+            match remove_work_dir(work) {
+                Ok(true) => events.info(format!("removed the work folder {}", work.display())),
+                Ok(false) => events.warning(format!(
+                    "the work folder {} holds other files and was kept",
+                    work.display()
+                )),
+                Err(e) => events.warning(format!("the work folder was not removed: {e}")),
+            }
+        }
         let count = |k| tracks.tracks.iter().filter(|t| t.kind == k).count();
         Ok(PackSummary {
             size_bytes: std::fs::metadata(&output).map_or(0, |m| m.len()),

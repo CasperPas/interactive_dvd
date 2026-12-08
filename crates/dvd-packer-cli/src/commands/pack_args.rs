@@ -21,7 +21,8 @@ pub struct PackArgs {
     pub output: Option<PathBuf>,
     /// Work directory, reused by a rerun to resume [default: `<output>.work`
     /// beside the output, e.g. `film.work` for `film.mkv`]. A folder made
-    /// for another disc is refused.
+    /// for another disc is refused. The default folder is removed after a
+    /// successful pack; a folder given here is kept.
     #[arg(long)]
     pub work: Option<PathBuf>,
     /// ffmpeg binary or its folder (default: the bundled copy, then PATH).

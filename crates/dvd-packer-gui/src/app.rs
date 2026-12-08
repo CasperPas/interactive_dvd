@@ -180,6 +180,12 @@ impl eframe::App for PackerApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.worker.shutdown();
+        // A pack may have succeeded while the window closed. Its work folder
+        // is gone then, so it must not be offered for Resume next time.
+        let packed = |m| matches!(m, crate::worker::WorkerMessage::PackFinished(Ok(_)));
+        if self.worker.poll().into_iter().any(packed) {
+            self.state.settings.interrupted = None;
+        }
         self.save_settings();
     }
 }

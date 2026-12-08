@@ -17,6 +17,9 @@ pub struct PackOptions {
     /// Work directory (extraction, encoded pieces, mux inputs); reused by a
     /// rerun to resume.
     pub work_dir: PathBuf,
+    /// Keep the work directory after a successful pack. A cancelled or
+    /// failed pack always keeps it, to resume from.
+    pub keep_work_dir: bool,
     /// ffmpeg binary or its folder; `None` searches `PATH`.
     pub ffmpeg: Option<PathBuf>,
     pub video: VideoSettings,

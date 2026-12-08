@@ -29,6 +29,7 @@ impl From<&JobRecord> for PackOptions {
             source: r.source.clone(),
             output: r.output.clone(),
             work_dir: r.work_dir.clone(),
+            keep_work_dir: false,
             ffmpeg: r.ffmpeg.clone(),
             video: r.video.clone(),
             audio: r.audio.clone(),

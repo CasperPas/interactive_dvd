@@ -85,6 +85,7 @@ fn corpus_pack_resumes_after_cancel_and_rebuilds() {
         source: disc.clone(),
         output: base.join("title1.mkv"),
         work_dir: base.join("work"),
+        keep_work_dir: true,
         ffmpeg: None,
         video,
         audio: AudioSettings::default(),
