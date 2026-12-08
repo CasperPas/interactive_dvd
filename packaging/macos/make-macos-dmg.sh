@@ -16,7 +16,7 @@
 #       OUT_DIR/InterDVD-<version>-macos-<arch>.dmg. Reads only SLICE and this repository.
 #
 #   make-macos-dmg.sh merge SLICE_ARM64 SLICE_X86_64 OUT_DIR
-#       Joins both slices with lipo and writes OUT_DIR/InterDVD-<version>-macos-universal.dmg.
+#       Joins both slices with lipo (a library only one slice has is copied as it is) and writes OUT_DIR/InterDVD-<version>-macos-universal.dmg.
 #
 # Every app has libmpv and its libraries in Contents/Frameworks, the licence texts of
 # those libraries in Contents/Resources/Licences/bundled-libraries (owners and licences:
@@ -28,9 +28,8 @@
 # Licences/ffmpeg holds the FFmpeg licence texts and SOURCE.txt (sources, versions, the
 # configuration of the programs). Each Mach-O file is signed, then each app, ad hoc.
 #
-# Status: the arm64 .dmg with libmpv was built on Apple Silicon (macOS 27) and run from the
-# mounted image, before FFmpeg was added. Adding FFmpeg, the Intel slice and the universal
-# merge are written but have not run on a Mac. Builds are signed ad hoc only and not
+# Status: the arm64 .dmg was built and run on Apple Silicon (macOS 27). The Intel slice comes
+# from the release workflow and has not run on an Intel Mac. Builds are signed ad hoc only and not
 # notarised (see docs/deployment-guide.md).
 
 set -euo pipefail
@@ -71,7 +70,7 @@ load_refs() {
 
 # The LC_RPATH search paths of a Mach-O file, one per line.
 rpaths_of() {
-    otool -l "$1" | awk '/cmd LC_RPATH/ { want = 1; next } want && /path / { print $2; want = 0 }'
+    otool -arch all -l "$1" | awk '/cmd LC_RPATH/ { want = 1; next } want && /path / { print $2; want = 0 }'
 }
 
 # Real path of the library that a reference names, as seen from the file making the reference.
@@ -406,13 +405,13 @@ check_package_links() { # stage
     [ -n "$files" ] || die "no Mach-O files found in $1"
     while IFS= read -r f; do
         [ -n "$f" ] || continue
-        refs=$(otool -L "$f") || die "otool cannot read $f"
+        refs=$(otool -arch all -L "$f") || die "otool cannot read $f"
         while IFS= read -r ref; do
             case "$ref" in
                 /usr/lib/* | /System/* | @rpath/*) ;;
                 *) die "$f loads $ref" ;;
             esac
-        done <<<"$(sed -n '2,$p' <<<"$refs" | awk '{print $1}')"
+        done <<<"$(awk '/^\t/ { print $1 }' <<<"$refs")" # the lines between are one heading per architecture
         rps=$(rpaths_of "$f") || die "otool cannot read the search paths of $f"
         while IFS= read -r rp; do
             case "$rp" in
@@ -530,20 +529,50 @@ merge() {
     local uni="$WORK/universal"
     rm -rf "$uni" && mkdir -p "$uni"
     # The programs and libraries of the slices, and the FFmpeg programs, each joined with lipo.
+    # Homebrew has other versions of some libraries on Intel, so their file names can differ. A
+    # slice loads only the names it was linked with, so a library of one slice is copied as it is.
     for kind in bin lib ffmpeg/bin ffmpeg/lib; do
         mkdir -p "$uni/$kind"
         for f in "$arm/$kind"/*; do
             n=$(basename "$f")
-            [ -f "$x86/$kind/$n" ] || die "$n exists only in the arm64 slice"
+            if [ ! -f "$x86/$kind/$n" ]; then
+                [ "$kind" = lib ] || die "$kind/$n exists only in the arm64 slice"
+                cp "$f" "$uni/$kind/"
+                continue
+            fi
             lipo -create "$f" "$x86/$kind/$n" -output "$uni/$kind/$n"
         done
         for f in "$x86/$kind"/*; do
-            [ -e "$arm/$kind/$(basename "$f")" ] || die "$(basename "$f") exists only in the x86_64 slice"
+            n=$(basename "$f")
+            [ ! -e "$arm/$kind/$n" ] || continue
+            [ "$kind" = lib ] || die "$kind/$n exists only in the x86_64 slice"
+            cp "$f" "$uni/$kind/"
         done
     done
     cp -R "$arm/ffmpeg/licences" "$uni/ffmpeg/"
-    make_dmg "InterDVD-$VERSION-macos-universal" "$uni/bin" "$uni/lib" "$arm/LIBRARIES.tsv" \
-        "$arm/licences" "$uni/ffmpeg" "$out"
+    # One row per library file, with both versions where the slices differ, and the licence
+    # texts of every owner in either slice.
+    awk -F'\t' -v OFS='\t' '
+        FNR == 1 { slice++ }
+        !($1 in owner) { order[++count] = $1; owner[$1] = $2 }
+        $1 in owner && owner[$1] != $2 { print "owners of " $1 " differ" > "/dev/stderr"; exit bad = 1 }
+        { version[$1, slice] = $3 }
+        END {
+            if (bad) exit 1
+            for (i = 1; i <= count; i++) {
+                n = order[i]; a = version[n, 1]; x = version[n, 2]
+                if (a == x) v = a
+                else if (x == "") v = a " (arm64)"
+                else if (a == "") v = x " (x86_64)"
+                else v = a " (arm64), " x " (x86_64)"
+                print n, owner[n], v, "-"
+            }
+        }' "$arm/LIBRARIES.tsv" "$x86/LIBRARIES.tsv" >"$uni/LIBRARIES.tsv"
+    mkdir -p "$uni/licences"
+    cp -R "$x86/licences/." "$uni/licences/"
+    cp -R "$arm/licences/." "$uni/licences/"
+    make_dmg "InterDVD-$VERSION-macos-universal" "$uni/bin" "$uni/lib" "$uni/LIBRARIES.tsv" \
+        "$uni/licences" "$uni/ffmpeg" "$out"
 }
 
 case "${1:-}" in
