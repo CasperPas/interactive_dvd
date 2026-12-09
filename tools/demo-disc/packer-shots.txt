@@ -1,0 +1,18 @@
+# Packer pictures for the landing page. Run with the demo disc folder
+# /private/tmp/interdvd-demo/disc/VIDEO_TS (made by make-demo-disc.py --out /private/tmp/interdvd-demo).
+open /private/tmp/interdvd-demo/disc/VIDEO_TS
+wait-ready
+window-size 1100 1000
+output /private/tmp/interdvd-demo/packer-pictures/demo-disc.mkv
+tab summary
+sleep 1
+screenshot /private/tmp/interdvd-demo/shots/packer-summary.png
+tab video
+sleep 1
+screenshot /private/tmp/interdvd-demo/shots/packer-video.png
+tab summary
+start
+wait-encoding 0.3
+screenshot /private/tmp/interdvd-demo/shots/packer-packing.png
+wait-idle
+quit

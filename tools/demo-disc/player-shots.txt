@@ -1,0 +1,18 @@
+# Player pictures for the landing page. Run with the demo disc packed to
+# /private/tmp/interdvd-demo/demo-disc.mkv (see the header of make-demo-disc.py)
+# and --capture-dir /private/tmp/interdvd-demo/shots. Names are file stems only.
+start
+wait-buttons
+select 1
+key H
+sleep 800
+capture player-root-menu
+select 1
+key H
+activate
+wait-title
+sleep 4000
+pointer 0.5 0.9
+sleep 400
+capture player-title-controls
+quit
