@@ -15,6 +15,8 @@ Using the packages: [docs/user-guide.md](docs/user-guide.md). Design and archite
 [docs/design-guidelines.md](docs/design-guidelines.md). Making packages:
 [docs/deployment-guide.md](docs/deployment-guide.md).
 
+Project page with the downloads: <https://casperpas.github.io/interactive_dvd/>.
+
 ## Status
 
 Early development. `dvd-packer-cli pack` and the `dvd-packer-gui` window convert a disc into one

@@ -167,6 +167,24 @@ that writes the arm64 and universal `.dmg`; and the Linux job (builds FFmpeg, th
 files; its notes say what is unverified. A person publishes the draft after trying the packages.
 To try the builds without a release, run it by hand on a branch (`gh workflow run release.yml --ref BRANCH`).
 
+## Landing page (GitHub Pages)
+
+The page in `site/` is published by `.github/workflows/pages.yml`, separately from the packages. It runs on a
+push to `main` that changes `site/**` or the workflow, and by hand (`gh workflow run pages.yml`). Pages uses
+the workflow as its source (`gh api -X POST repos/CasperPas/interactive_dvd/pages -f build_type=workflow`);
+the address is `https://casperpas.github.io/interactive_dvd/`. To roll back, revert the commit on `main`, or turn Pages off
+with `gh api -X DELETE repos/CasperPas/interactive_dvd/pages`.
+
+The page's download links name the release files (v0.2.0); its script asks the GitHub API for the latest
+release and swaps the links for that release's files. When a new release comes out, update the version and
+file names in `site/index.html` in the same change.
+
+The pictures in `site/images/` come from the demo disc made by `tools/demo-disc/make-demo-disc.py`
+(Big Buck Bunny, CC BY 3.0). To retake them: pack the disc, run the packer and player scripts in
+`tools/demo-disc/` against the installed apps, convert the captures with `cwebp`, and check that no
+picture shows a personal path or name. The steps are in the header of `make-demo-disc.py`. Commit the new
+`.webp` files with the change.
+
 ## Before publishing
 
 1. `cargo deny check licenses`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`.
