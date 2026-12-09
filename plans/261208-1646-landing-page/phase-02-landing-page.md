@@ -43,11 +43,11 @@ Write the page. Work can start with placeholder boxes before phase 1's pictures 
 5. Title, description, social card. All paths relative: the site lives under `/interactive_dvd/`.
 
 ## Success Criteria
-- [ ] Checked in Chrome and Safari at 360, 768 and 1440 px, with JavaScript on and off, and with the API blocked
-- [ ] The whole page can be used with the keyboard only
-- [ ] Lighthouse (`npx lighthouse`, not installed here) reaches the scores in `plan.md`
-- [ ] Page weight under 1 MB; no request leaves the site except the GitHub API
-- [ ] Each claim on the page is found in `README.md` or `docs/user-guide.md`
+- [ ] Checked in Chrome (done) and Safari (not checked) at 360, 768 and 1440 px, with JavaScript on and off, and with the API blocked
+- [x] The whole page can be used with the keyboard only
+- [x] Lighthouse (`npx lighthouse`, not installed here) reaches the scores in `plan.md`
+- [x] Page weight under 1 MB; no request leaves the site except the GitHub API
+- [x] Each claim on the page is found in `README.md` or `docs/user-guide.md`
 
 ## Risk Assessment
 GitHub's API allows 60 calls an hour per address without an account. Signal: the fetch fails. Response: already

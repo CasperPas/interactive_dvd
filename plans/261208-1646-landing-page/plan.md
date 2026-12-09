@@ -58,10 +58,13 @@ created: 2026-12-08
 
 - [x] The public address answers 200 over HTTPS, and a push to `main` that changes `site/` updates it (run 48249451501 deployed on the push that added `site/`; the page HTML equals `site/index.html`)
 - [x] All five downloads (`.msi`, `.zip`, arm64 and universal `.dmg`, `.AppImage`) download while signed out (HEAD with redirects followed: 200 for each of the five v0.2.0 files)
-- [ ] The visitor's system is offered first on Windows, macOS and Linux; with JavaScript off, all links still work
-- [ ] The hero menu works with keyboard, mouse and touch
-- [ ] Readable at 360, 768 and 1440 px with no sideways scrolling; Lighthouse at least 95 for accessibility and 90 for performance on mobile
-- [ ] Every picture is our own or credited Big Buck Bunny material, and no screenshot shows a personal path or name
+- [x] The visitor's system is offered first on Windows, macOS and Linux; with JavaScript off, all links still work (Chrome with each system's user agent; JavaScript off; API blocked, failing or incomplete)
+- [x] The hero menu works with keyboard, mouse and touch (Chrome: arrows, Home/End, Enter, click, emulated touch; arrows scroll the page when the menu has no focus)
+- [x] Readable at 360, 768 and 1440 px with no sideways scrolling; Lighthouse at least 95 for accessibility and 90 for performance on mobile (no overflow at all three widths; Lighthouse 12.8.2 mobile: performance 95, accessibility 100)
+- [x] Every picture is our own or credited Big Buck Bunny material, and no screenshot shows a personal path or name (viewed by eye; code review checked picture metadata; paths shown are /private/tmp and /Applications only)
+
+Criteria 3 to 6 were checked on a local copy; all 11 files of the live site compare equal to it. Not checked: Safari,
+Firefox and real phones (phones only emulated in Chrome).
 
 ## Validation Log
 

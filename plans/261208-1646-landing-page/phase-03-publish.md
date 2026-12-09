@@ -28,9 +28,9 @@ Turn Pages on, deploy from `main`, and point the repository at the site.
 5. Set the repository's website and description: `gh repo edit --homepage ... --description ...`.
 
 ## Success Criteria
-- [ ] Every acceptance criterion in `plan.md` ticked with evidence
-- [ ] A text change in `site/` reaches the public page through a push alone
-- [ ] A push that changes no file in `site/` does not deploy
+- [x] Every acceptance criterion in `plan.md` ticked with evidence
+- [x] A text change in `site/` reaches the public page through a push alone (shown by the first deploy)
+- [x] A push that changes no file in `site/` does not deploy
 
 ## Risk Assessment
 A bad page goes live. Response: revert the commit and push, or turn Pages off
