@@ -7,7 +7,7 @@ and plays that file back with those menus.
   with transcoded video, all audio and subtitle streams, and the navigation data for the menus.
 - **`dvd-player`** plays that `.mkv` with working menus. Ordinary files play as a plain media player.
 
-The same `.mkv` also plays as a plain, menu-first video in VLC, mpv or Plex.
+The same `.mkv` also plays in VLC, mpv or Plex without working menus: the menu video first, then the titles, in disc order.
 
 Using the packages: [docs/user-guide.md](docs/user-guide.md). Design and architecture:
 [docs/system-architecture.md](docs/system-architecture.md). File format:
