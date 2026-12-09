@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>InterDVD: your DVDs in one file, menus included</title>
+  <meta name="description" content="InterDVD packs a decrypted DVD into one .mkv file that keeps the disc's menus, and plays that file with those menus. Open source (Apache-2.0) for Windows, macOS and Linux.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0c0e">
+  <link rel="canonical" href="https://casperpas.github.io/interactive_dvd/">
+  <link rel="icon" href="favicon.png" type="image/png" sizes="128x128">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="InterDVD">
+  <meta property="og:title" content="InterDVD: your DVDs in one file, menus included">
+  <meta property="og:description" content="Pack a decrypted DVD into one .mkv file that keeps its menus, and play it with those menus.">
+  <meta property="og:url" content="https://casperpas.github.io/interactive_dvd/">
+  <meta property="og:image" content="https://casperpas.github.io/interactive_dvd/images/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="InterDVD: your DVDs in one file, menus included">
+  <meta name="twitter:description" content="Pack a decrypted DVD into one .mkv file that keeps its menus, and play it with those menus.">
+  <meta name="twitter:image" content="https://casperpas.github.io/interactive_dvd/images/social-card.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="disc-menu.js" defer></script>
+  <script src="downloads.js" defer></script>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="status">
+        <span class="badge">Early release</span>
+        <span class="version" data-version>v0.2.0</span>
+      </p>
+      <h1>InterDVD</h1>
+      <p class="lead">Your DVDs in one file, menus included.</p>
+      <p class="sub">InterDVD packs a decrypted DVD into one <code>.mkv</code> file and plays it with the disc's menus still working.</p>
+
+      <div class="actions">
+        <a class="btn btn-primary" id="hero-download" href="#download">See the downloads</a>
+        <p class="hero-note" id="hero-note">Windows, macOS and Linux: see the choices below.</p>
+      </div>
+      <p class="intel-note" id="intel-note">Intel Mac? <a id="intel-link" href="https://github.com/CasperPas/interactive_dvd/releases/download/v0.2.0/InterDVD-0.2.0-macos-universal.dmg">Get the universal version</a></p>
+    </div>
+
+    <nav class="disc" data-disc-menu aria-label="Page sections">
+      <p class="disc-title">InterDVD</p>
+      <p class="disc-sub">Main menu</p>
+      <ul class="disc-items">
+        <li><a href="#download">Download</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#screenshots">Screenshots</a></li>
+        <li><a href="https://github.com/CasperPas/interactive_dvd">Source code</a></li>
+      </ul>
+      <p class="disc-hint">Click a button, or use the arrow keys and Enter.</p>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="section" id="what" aria-labelledby="what-title">
+  <div class="wrap">
+    <p class="eyebrow">01 · Overview</p>
+    <h2 id="what-title">What it does</h2>
+    <p class="intro">A DVD is a folder of video with menus that point into it. InterDVD writes the video and those menus into one file, so the menus keep working without the disc.</p>
+    <div class="cards">
+      <article class="card">
+        <h3>Disc in</h3>
+        <p>Open a <code>VIDEO_TS</code> folder or an ISO image of a decrypted DVD.</p>
+      </article>
+      <article class="card">
+        <h3>One .mkv out</h3>
+        <p>The video, every audio and subtitle track, the chapters and the disc's menus, in one file.</p>
+      </article>
+      <article class="card">
+        <h3>Menus still work</h3>
+        <p>InterDVD Player plays the file with its buttons, chapters, audio, subtitles and angles.</p>
+      </article>
+    </div>
+    <p class="note">Other players (VLC, mpv and Plex) play the same file as plain video, in disc order, without the menus.</p>
+  </div>
+</section>
+
+<section class="section" id="how" aria-labelledby="how-title">
+  <div class="wrap">
+    <p class="eyebrow">02 · Steps</p>
+    <h2 id="how-title">How it works</h2>
+    <ol class="steps">
+      <li>
+        <h3>Open the disc</h3>
+        <p>In InterDVD Packer, click <strong>Open VIDEO_TS folder</strong> or <strong>Open ISO image</strong>, or drop the disc on the window.</p>
+      </li>
+      <li>
+        <h3>Choose a preset</h3>
+        <p><strong>Archival AV1 10-bit</strong> makes small files, slowly. <strong>Fast HEVC Hardware</strong> is quick, with larger files. <strong>Balanced Upscale</strong> scales the picture to 1080 lines.</p>
+      </li>
+      <li>
+        <h3>Pack, then play</h3>
+        <p>Choose the output file with <strong>Save as</strong>, click <strong>Start pack</strong>, then open the <code>.mkv</code> in InterDVD Player. FFmpeg 9.1 is included, so there is nothing else to install.</p>
+      </li>
+    </ol>
+    <p class="note">InterDVD does not decrypt discs. Copy-protected discs must already be decrypted.</p>
+  </div>
+</section>
+
+<section class="section" id="screenshots" aria-labelledby="shots-title">
+  <div class="wrap">
+    <p class="eyebrow">03 · Screens</p>
+    <h2 id="shots-title">Screenshots</h2>
+    <p class="intro">Taken from a demo disc made for this page. Its film is Big Buck Bunny (credit in the footer).</p>
+    <div class="shots">
+      <figure class="shot shot-player">
+        <img src="images/player-root-menu.webp" width="1600" height="900" alt="InterDVD Player showing the root menu of the demo disc, with the Play button highlighted">
+        <figcaption>Player: the root menu, with a button highlighted.</figcaption>
+      </figure>
+      <figure class="shot shot-player">
+        <img src="images/player-title-controls.webp" width="1600" height="1000" alt="InterDVD Player playing a title, with floating controls over the picture">
+        <figcaption>Player: a title, with the controls floating over the picture.</figcaption>
+      </figure>
+      <figure class="shot shot-packer">
+        <img src="images/packer-summary.webp" width="1600" height="1455" alt="InterDVD Packer summary tab with three presets and the settings for the pack">
+        <figcaption>Packer: summary and presets. <a href="images/packer-summary.webp">Full size</a></figcaption>
+      </figure>
+      <figure class="shot shot-packer">
+        <img src="images/packer-video.webp" width="1600" height="1455" alt="InterDVD Packer video tab with encoder, quality, 10-bit and deinterlacing settings">
+        <figcaption>Packer: video settings. <a href="images/packer-video.webp">Full size</a></figcaption>
+      </figure>
+      <figure class="shot shot-packer">
+        <img src="images/packer-packing.webp" width="1600" height="1455" alt="InterDVD Packer with a pack running: parsing and overlays done, encoding at 30 percent">
+        <figcaption>Packer: a pack running. <a href="images/packer-packing.webp">Full size</a></figcaption>
+      </figure>
+      <div class="shot-text">
+        <h3>A pack, stage by stage</h3>
+        <p>The packer shows each stage with its own bar: Parsing, Extracting overlays, Encoding and Packing. Cancel stops ffmpeg at once; starting again resumes from the finished parts.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <p class="eyebrow">04 · Get it</p>
+    <h2 id="download-title">Download</h2>
+    <p class="intro">Release <span data-version>v0.2.0</span>. When the page loads, it asks GitHub for the latest release and updates these links, names and sizes. If that fails, these links still work.</p>
+
+    <div class="systems">
+      <section class="system" data-system="windows" aria-labelledby="sys-windows">
+        <h3 id="sys-windows">Windows 10 or 11, 64-bit <span class="your-system" hidden>Your system</span></h3>
+        <ul class="files">
+          <li>
+            <a href="https://github.com/CasperPas/interactive_dvd/releases/download/v0.2.0/InterDVD-0.2.0-windows-x86_64.msi" data-file="windows-msi">InterDVD-0.2.0-windows-x86_64.msi</a>
+            <span class="size" data-size="windows-msi">61.1 MB</span>
+            <p class="file-note">Installs for your user only, with Start menu entries. Includes FFmpeg. Remove it in Settings &gt; Apps.</p>
+          </li>
+          <li>
+            <a href="https://github.com/CasperPas/interactive_dvd/releases/download/v0.2.0/InterDVD-0.2.0-windows-x86_64.zip" data-file="windows-zip">InterDVD-0.2.0-windows-x86_64.zip</a>
+            <span class="size" data-size="windows-zip">75.3 MB</span>
+            <p class="file-note">Unzip anywhere and run <code>dvd-player.exe</code> or <code>dvd-packer-gui.exe</code>. Nothing is installed.</p>
+          </li>
+        </ul>
+        <p class="first-start"><span class="label">First start:</span> Windows may warn about an unknown publisher, because the programs are not code-signed. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+      </section>
+
+      <section class="system" data-system="mac" aria-labelledby="sys-mac">
+        <h3 id="sys-mac">macOS 15 or later <span class="your-system" hidden>Your system</span></h3>
+        <ul class="files">
+          <li>
+            <a href="https://github.com/CasperPas/interactive_dvd/releases/download/v0.2.0/InterDVD-0.2.0-macos-arm64.dmg" data-file="macos-arm64">InterDVD-0.2.0-macos-arm64.dmg</a>
+            <span class="size" data-size="macos-arm64">61.4 MB</span>
+            <p class="file-note">Apple Silicon Macs. Open the disk image and drag the apps to Applications.</p>
+          </li>
+          <li>
+            <a href="https://github.com/CasperPas/interactive_dvd/releases/download/v0.2.0/InterDVD-0.2.0-macos-universal.dmg" data-file="macos-universal">InterDVD-0.2.0-macos-universal.dmg</a>
+            <span class="size" data-size="macos-universal">126.4 MB</span>
+            <p class="file-note">Apple Silicon and Intel. Intel Macs are not verified yet.</p>
+          </li>
+        </ul>
+        <p class="first-start"><span class="label">First start:</span> the apps are not notarised, so macOS blocks them the first time. Try to open the app, then go to System Settings &gt; Privacy &amp; Security, scroll to the message about the app and click <strong>Open Anyway</strong>.</p>
+      </section>
+
+      <section class="system" data-system="linux" aria-labelledby="sys-linux">
+        <h3 id="sys-linux">Linux, x86_64 <span class="your-system" hidden>Your system</span></h3>
+        <ul class="files">
+          <li>
+            <a href="https://github.com/CasperPas/interactive_dvd/releases/download/v0.2.0/InterDVD-0.2.0-linux-x86_64.AppImage" data-file="linux-appimage">InterDVD-0.2.0-linux-x86_64.AppImage</a>
+            <span class="size" data-size="linux-appimage">60.2 MB</span>
+            <p class="file-note">Runs the player. Use <code>./InterDVD-0.2.0-linux-x86_64.AppImage packer</code> for the packer.</p>
+          </li>
+        </ul>
+        <p class="first-start"><span class="label">First start:</span> make the file executable with <code>chmod +x</code>, then run it.</p>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="notes" aria-labelledby="notes-title">
+  <div class="wrap">
+    <p class="eyebrow">05 · Read first</p>
+    <h2 id="notes-title">Good to know</h2>
+    <ul class="notes">
+      <li><strong>Early release.</strong> Not every system is tested. The Windows files were made and run on Windows 11 (the .msi was extracted, not installed), and the Apple Silicon .dmg on an M5 Pro with macOS 27.0.1. The rest is listed here.</li>
+      <li><strong>Not tried:</strong> Intel Macs, a clean Windows machine, and a physical Linux desktop (the AppImage ran in Ubuntu and Debian containers only). Installing over version 0.1.0 on Windows is untested.</li>
+      <li><strong>Discs must already be decrypted.</strong> InterDVD does not break CSS or any other protection, and CSS-encrypted discs are not supported.</li>
+      <li><strong>No x264 or x265.</strong> The included FFmpeg is built without GPL parts. For those encoders, install a GPL FFmpeg yourself and choose it in the packer.</li>
+      <li><strong>No updates and no network access.</strong> The apps do not update themselves: download new versions by hand.</li>
+      <li><strong>Not included:</strong> DVD-Audio, DVD-ROM extras and closed captions.</li>
+      <li>Found a problem? <a href="https://github.com/CasperPas/interactive_dvd/issues">Report it on GitHub Issues</a>.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <nav class="footer-links" aria-label="Project links">
+      <a href="https://github.com/CasperPas/interactive_dvd">Source code</a>
+      <a href="https://github.com/CasperPas/interactive_dvd/blob/main/docs/user-guide.md">User guide</a>
+      <a href="https://github.com/CasperPas/interactive_dvd/issues">Report a problem</a>
+      <a href="https://github.com/CasperPas/interactive_dvd/blob/main/LICENSE">Apache-2.0 licence</a>
+      <a href="https://github.com/CasperPas/interactive_dvd/blob/main/packaging/FFMPEG-SOURCE.txt">FFmpeg notice</a>
+      <a href="https://github.com/CasperPas/interactive_dvd/blob/main/packaging/LIBMPV-SOURCE-unix.txt">libmpv notice (macOS, Linux)</a>
+      <a href="https://github.com/CasperPas/interactive_dvd/blob/main/packaging/windows/LIBMPV-SOURCE.txt">libmpv notice (Windows)</a>
+    </nav>
+    <p class="credit">Big Buck Bunny (© 2008 <a href="https://www.bigbuckbunny.org">Blender Foundation, www.bigbuckbunny.org</a>), <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The demo disc in the pictures uses about one minute of the film, cut into four chapters, with menus added.</p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,623 @@
+/* InterDVD landing page. Colours and radii follow docs/design-guidelines.md; system fonts only. */
+
+:root {
+  --background: #0b0c0e;
+  --surface: #16171a;
+  --surface-raised: #1f2125;
+  --surface-hover: #2b2e34;
+  --border: #2f3238;
+  --text: #e8e9eb;
+  --text-muted: #9a9ea6;
+  --accent: #3d8bff;
+  --accent-pressed: #2f6fd0;
+  --warning: #e8b04b;
+
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 12px;
+  --space-l: 16px;
+  --space-xl: 24px;
+  --space-section: 96px;
+
+  --radius-small: 4px;
+  --radius-medium: 8px;
+  --radius-large: 12px;
+  --radius-button: 6px;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Ubuntu", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--background);
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { color: var(--text); }
+code { font-family: var(--font-mono); font-size: 0.92em; color: var(--text); }
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 var(--space-xl);
+}
+
+/* Hero */
+
+.hero {
+  padding: 72px 0 var(--space-section);
+  background:
+    radial-gradient(ellipse 60% 50% at 85% 0%, rgba(61, 139, 255, 0.12), transparent 70%),
+    var(--background);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 500px);
+  gap: 64px;
+  align-items: center;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-s) var(--space-m);
+  margin-bottom: var(--space-xl);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--warning);
+  border-radius: 999px;
+  color: var(--warning);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.version {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+.hero h1 {
+  font-size: clamp(56px, 10vw, 104px);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+}
+
+.lead {
+  margin-top: var(--space-l);
+  font-size: clamp(22px, 3vw, 28px);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.sub {
+  margin-top: var(--space-m);
+  max-width: 34em;
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-m) var(--space-l);
+  margin-top: 40px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 28px;
+  border-radius: var(--radius-button);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.08s ease;
+}
+
+.btn-primary {
+  background: var(--accent-pressed);
+  color: #fff;
+}
+
+/* Hover keeps the pressed blue (white text reaches 4.5:1) and adds a light inner edge. */
+.btn-primary:hover {
+  background: var(--accent-pressed);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+
+.btn[hidden] { display: none; }
+
+.hero-note {
+  color: var(--text-muted);
+  font-size: 15px;
+  max-width: 24em;
+}
+
+.intel-note {
+  margin-top: var(--space-l);
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.intel-note[hidden] { display: none; }
+
+/* The hero disc menu: a CSS-drawn menu background, four real links. */
+
+.disc {
+  position: relative;
+  overflow: hidden;
+  padding: 40px 32px 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background:
+    radial-gradient(circle at 80% 18%, rgba(61, 139, 255, 0.22), transparent 48%),
+    repeating-radial-gradient(circle at 25% 130%, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 10px),
+    linear-gradient(165deg, #1d2634 0%, #101216 55%, #0b0c0e 100%);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+}
+
+.disc::before {
+  content: "";
+  position: absolute;
+  right: -150px;
+  bottom: -170px;
+  width: 440px;
+  height: 440px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 30%, rgba(255, 255, 255, 0.06) 30% 31%, transparent 31% 55%, rgba(255, 255, 255, 0.05) 55% 56%, transparent 56%),
+    conic-gradient(from 200deg, rgba(255, 255, 255, 0.12), rgba(61, 139, 255, 0.2), rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.12));
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.disc > * { position: relative; }
+
+.disc-title {
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.disc-sub {
+  margin-top: var(--space-s);
+  color: var(--text-muted);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.disc-items {
+  position: relative;
+  list-style: none;
+  margin-top: 36px;
+  display: grid;
+  gap: var(--space-s);
+}
+
+.disc-items a {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 24px;
+  border-radius: var(--radius-button);
+  color: var(--text);
+  font-size: 21px;
+  text-decoration: none;
+}
+
+.disc-items a:hover { color: var(--text); }
+
+/* With JavaScript, a single bar moves over the items; the links only carry the text. */
+.js .menu-bar {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 56px;
+  border-radius: var(--radius-button);
+  background: rgba(61, 139, 255, 0.22);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  pointer-events: none;
+  transition: transform 0.18s ease, height 0.18s ease;
+}
+
+.disc-items a.is-current { font-weight: 600; color: #fff; }
+
+/* Without JavaScript, the item under the pointer or focus gets the same highlight. */
+html:not(.js) .disc-items a:hover,
+html:not(.js) .disc-items a:focus-visible {
+  background: rgba(61, 139, 255, 0.22);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.disc-hint {
+  display: none;
+  margin-top: var(--space-l);
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* The hint names the keys the menu adds, so it is shown only with JavaScript. */
+.js .disc-hint { display: block; }
+
+/* Sections */
+
+.section {
+  padding: var(--space-section) 0;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: 16px;
+}
+
+.eyebrow {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.section h2 {
+  margin-top: var(--space-s);
+  font-size: clamp(34px, 5vw, 52px);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+
+.intro {
+  margin-top: var(--space-l);
+  max-width: 40em;
+  color: var(--text-muted);
+  font-size: 19px;
+}
+
+.note {
+  margin-top: 40px;
+  padding-left: var(--space-l);
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+  max-width: 44em;
+}
+
+/* What it does */
+
+.cards {
+  margin-top: 56px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-l);
+}
+
+.card {
+  padding: var(--space-xl);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+
+.card h3 {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.card p {
+  margin-top: var(--space-s);
+  color: var(--text-muted);
+  font-size: 16px;
+}
+
+/* How it works */
+
+.steps {
+  margin-top: 56px;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xl);
+  counter-reset: step;
+}
+
+.steps li {
+  counter-increment: step;
+  padding-top: var(--space-l);
+  border-top: 2px solid var(--accent);
+}
+
+.steps li::before {
+  content: counter(step, decimal-leading-zero);
+  display: block;
+  margin-bottom: var(--space-s);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 15px;
+}
+
+.steps h3 {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.steps p {
+  margin-top: var(--space-s);
+  color: var(--text-muted);
+  font-size: 16px;
+}
+
+.steps strong { color: var(--text); font-weight: 600; }
+
+/* Screenshots: the player pictures are cropped to 16:10; the tall packer pictures
+   keep their tab strip, settings and progress, and the empty dark middle is cut. Each
+   caption links to the full picture. */
+
+.shots {
+  margin-top: 56px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xl);
+}
+
+.shot {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+
+.shot img {
+  width: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.shot-player img { aspect-ratio: 16 / 10; }
+.shot img[src$="player-root-menu.webp"] { object-position: 100% center; }
+.shot-packer img { aspect-ratio: 8 / 7; object-position: center top; }
+
+.shot figcaption {
+  padding: var(--space-m) var(--space-l);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.shot figcaption a { color: var(--text-muted); }
+.shot figcaption a:hover { color: var(--text); }
+
+.shot-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--space-xl);
+  min-width: 0;
+}
+
+.shot-text h3 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.shot-text p {
+  margin-top: var(--space-m);
+  color: var(--text-muted);
+}
+
+/* Download */
+
+.systems {
+  margin-top: 56px;
+  display: grid;
+  gap: var(--space-l);
+}
+
+.system {
+  min-width: 0;
+  padding: var(--space-xl) 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  scroll-margin-top: 16px;
+}
+
+.system.is-yours {
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.system h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-s) var(--space-m);
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.system .your-system {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--accent-pressed);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.system .your-system[hidden] { display: none; }
+
+.files {
+  margin-top: var(--space-l);
+  list-style: none;
+  display: grid;
+  gap: var(--space-l);
+}
+
+.files li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-xs) var(--space-l);
+  padding-top: var(--space-l);
+  border-top: 1px solid var(--border);
+}
+
+.files a {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.size {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.file-note {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.first-start {
+  margin-top: var(--space-xl);
+  padding: var(--space-m) var(--space-l);
+  border-left: 2px solid var(--warning);
+  background: rgba(232, 176, 75, 0.06);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.first-start .label {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+/* Good to know */
+
+.notes {
+  margin-top: 56px;
+  list-style: none;
+  display: grid;
+  gap: var(--space-l);
+  max-width: 48em;
+}
+
+.notes li {
+  padding-left: 22px;
+  position: relative;
+  color: var(--text-muted);
+}
+
+.notes li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.7em;
+  width: 8px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.notes strong { color: var(--text); font-weight: 600; }
+
+/* Footer */
+
+.site-footer {
+  padding: 56px 0 72px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s) var(--space-xl);
+}
+
+.footer-links a { color: var(--text); }
+
+.credit {
+  margin-top: 32px;
+  max-width: 48em;
+}
+
+.credit a { color: var(--text); }
+
+/* Narrow screens: one column everywhere, with no sideways scrolling. */
+
+@media (max-width: 960px) {
+  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  .disc { max-width: none; }
+  .shot-text { padding: var(--space-m) 0; }
+}
+
+@media (max-width: 600px) {
+  body { font-size: 16px; }
+  .cards,
+  .steps,
+  .shots { grid-template-columns: minmax(0, 1fr); }
+  .steps { gap: 40px; }
+  .wrap { padding: 0 var(--space-l); }
+  .hero { padding: 48px 0 72px; }
+  .section { padding: 72px 0; }
+  .disc { padding: 28px 20px 22px; }
+  .disc-title { font-size: 32px; }
+  .disc-items a { font-size: 19px; padding: 0 18px; }
+  .actions .btn { width: 100%; justify-content: center; }
+  .system { padding: var(--space-l) 20px; }
+  .files li { grid-template-columns: minmax(0, 1fr); }
+  .size { justify-self: start; }
+  .cards, .shots, .systems { margin-top: 40px; }
+  .notes { margin-top: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
