@@ -384,9 +384,9 @@ html:not(.js) .disc-items a:focus-visible {
 
 .steps strong { color: var(--text); font-weight: 600; }
 
-/* Screenshots: the player pictures are cropped to 16:10; the tall packer pictures
-   keep their tab strip, settings and progress, and the empty dark middle is cut. Each
-   caption links to the full picture. */
+/* Screenshots: the player pictures are cropped to 16:10. The packer pictures are crops of
+   the window (disc and FFmpeg rows, encoder settings, progress bars); each caption links to
+   the full window picture. */
 
 .shots {
   margin-top: 56px;
@@ -411,7 +411,10 @@ html:not(.js) .disc-items a:focus-visible {
 
 .shot-player img { aspect-ratio: 16 / 10; }
 .shot img[src$="player-root-menu.webp"] { object-position: 100% center; }
-.shot-packer img { aspect-ratio: 8 / 7; object-position: center top; }
+
+/* Packer crops keep their own proportions. The wide ones span the grid so the text stays large. */
+.shot-packer img { height: auto; }
+.shot-wide { grid-column: 1 / -1; }
 
 .shot figcaption {
   padding: var(--space-m) var(--space-l);
@@ -592,6 +595,7 @@ html:not(.js) .disc-items a:focus-visible {
   .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .disc { max-width: none; }
   .shot-text { padding: var(--space-m) 0; }
+  .shots { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 600px) {
@@ -599,6 +603,10 @@ html:not(.js) .disc-items a:focus-visible {
   .cards,
   .steps,
   .shots { grid-template-columns: minmax(0, 1fr); }
+  /* The packer crops are about 1300 px wide. On a phone they keep that width and scroll
+     sideways inside their own frame, so the text stays readable; the page itself does not scroll. */
+  .shot-packer { overflow-x: auto; }
+  .shot-packer img { width: 720px; max-width: none; }
   .steps { gap: 40px; }
   .wrap { padding: 0 var(--space-l); }
   .hero { padding: 48px 0 72px; }
