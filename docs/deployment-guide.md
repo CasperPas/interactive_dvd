@@ -163,21 +163,23 @@ used) and GPU encoders are untested. The included FFmpeg has no VAAPI encoder: V
 (builds the Windows FFmpeg bundle in the builder image, cached on the pins' hash) and `source` (the source
 archive); the Windows job (`fetch-libmpv.ps1`, `fetch-ffmpeg.ps1`, `make-windows-packages.ps1`); the macOS
 slice jobs (arm64 on `macos-15`, x86_64 on `macos-15-intel`, each building FFmpeg natively) and the job
-that writes the arm64 and universal `.dmg`; and the Linux job (builds FFmpeg, then the AppImage). On a tag it drafts a GitHub release with all
-files; its notes say what is unverified. A person publishes the draft after trying the packages.
+that writes the arm64 and universal `.dmg`; and the Linux job (builds FFmpeg, then the AppImage). On a tag it publishes a GitHub release with all
+files; its notes say what is unverified. Publishing a release also redeploys the landing page (below), so its download links follow without a site change.
 To try the builds without a release, run it by hand on a branch (`gh workflow run release.yml --ref BRANCH`).
 
 ## Landing page (GitHub Pages)
 
 The page in `site/` is published by `.github/workflows/pages.yml`, separately from the packages. It runs on a
-push to `main` that changes `site/**` or the workflow, and by hand (`gh workflow run pages.yml`). Pages uses
+push to `main` that changes `site/**` or the workflow, when a release is published, and by hand (`gh workflow run pages.yml`). Pages uses
 the workflow as its source (`gh api -X POST repos/CasperPas/interactive_dvd/pages -f build_type=workflow`);
 the address is `https://casperpas.github.io/interactive_dvd/`. To roll back, revert the commit on `main`, or turn Pages off
 with `gh api -X DELETE repos/CasperPas/interactive_dvd/pages`.
 
-The page's download links name the release files (v0.2.0); its script asks the GitHub API for the latest
-release and swaps the links for that release's files. When a new release comes out, update the version and
-file names in `site/index.html` in the same change.
+The page's download links carry no hardcoded version: `site/index.html` holds placeholders
+(`%%TAG%%`, `%%URL_...%%`, `%%NAME_...%%`, `%%SIZE_...%%`) that `tools/generate-site-downloads.py`
+fills from the latest release at deploy time, and the page's script asks the GitHub API for the
+latest release again and swaps in that release's files. A new release therefore needs no site
+change: bump the version in `Cargo.toml`, tag, and both the release and the redeployed page follow.
 
 The pictures in `site/images/` come from the demo disc made by `tools/demo-disc/make-demo-disc.py`
 (Big Buck Bunny, CC BY 3.0). To retake them: pack the disc, run the packer and player scripts in

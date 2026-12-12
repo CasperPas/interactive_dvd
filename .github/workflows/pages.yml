@@ -1,7 +1,10 @@
 # Publishes the landing page in site/ to GitHub Pages.
 #
-# Runs on a push to main that changes site/ or this workflow, or by hand. It is separate from
-# release.yml, which makes the downloadable packages; the page links to those release files.
+# Runs on a push to main that changes site/ or this workflow, when a release is published (the
+# download links then name the new release), or by hand. It is separate from release.yml, which
+# makes the downloadable packages; the page links to those release files. At deploy time
+# tools/generate-site-downloads.py fills the page's download placeholders from the latest
+# release, so no version or file name is hardcoded in site/index.html.
 
 name: pages
 
@@ -9,6 +12,8 @@ on:
   push:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -30,9 +35,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - name: Generate download links from the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -r site dist-site
+          python3 tools/generate-site-downloads.py dist-site/index.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: dist-site
       - id: deployment
         uses: actions/deploy-pages@v5

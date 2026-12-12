@@ -1,6 +1,7 @@
 // Picks the download for this system and refreshes links, names, sizes and version from the
-// latest GitHub release. Every link already has a working address in the HTML, so any failure
-// here (no script, blocked API, rate limit, a missing file) leaves the page as it was written.
+// latest GitHub release. The HTML as deployed already carries working addresses (filled in at
+// deploy time by tools/generate-site-downloads.py), so any failure here (no script, blocked
+// API, rate limit, a missing file) leaves the page as it was written.
 (function () {
   'use strict';
 
