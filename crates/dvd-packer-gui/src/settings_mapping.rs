@@ -57,7 +57,7 @@ pub struct JobChoices<'a> {
 pub fn job_record(c: &JobChoices<'_>) -> Result<JobRecord, String> {
     let source = c
         .source
-        .ok_or("Open a DVD (VIDEO_TS folder or ISO image) first.")?;
+        .ok_or("Open a DVD (VIDEO_TS folder or ISO/NRG image) first.")?;
     let output = c.output.ok_or("Choose where to save the .mkv file.")?;
     let video = c
         .video

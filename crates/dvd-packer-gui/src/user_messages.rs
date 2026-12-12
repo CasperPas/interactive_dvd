@@ -9,7 +9,7 @@ use dvd_transcode::TranscodeError;
 pub fn unreadable_source(path: &Path, detail: &str) -> String {
     format!(
         "{} is not a readable DVD-Video disc. Choose a VIDEO_TS folder, the folder that \
-         contains it, or an ISO image of a decrypted disc.\nDetails: {detail}",
+         contains it, or an ISO or Nero NRG image of a decrypted disc.\nDetails: {detail}",
         path.display()
     )
 }

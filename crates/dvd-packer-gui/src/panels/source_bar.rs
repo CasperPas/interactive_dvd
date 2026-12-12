@@ -1,4 +1,4 @@
-//! Top bar: open a `VIDEO_TS` folder or ISO (native dialog or drag and
+//! Top bar: open a `VIDEO_TS` folder or ISO/NRG image (native dialog or drag and
 //! drop), the disc summary badge, and the output file.
 
 use eframe::egui;
@@ -19,17 +19,17 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, actions: &mut Vec<UiAction>
             actions.push(UiAction::OpenSource(dir));
         }
         if ui
-            .add_enabled(idle, egui::Button::new("Open ISO image…"))
+            .add_enabled(idle, egui::Button::new("Open disc image…"))
             .clicked()
             && let Some(file) = start_dir(state)
-                .add_filter("ISO image", &["iso", "ISO"])
+                .add_filter("ISO or NRG image", &["iso", "ISO", "nrg", "NRG"])
                 .pick_file()
         {
             actions.push(UiAction::OpenSource(file));
         }
         match &state.source {
             Some(p) => ui.monospace(p.display().to_string()),
-            None => ui.weak("or drop a VIDEO_TS folder or an ISO image on this window"),
+            None => ui.weak("or drop a VIDEO_TS folder or an ISO or NRG image on this window"),
         };
     });
     ui.horizontal_wrapped(|ui| match &state.disc {

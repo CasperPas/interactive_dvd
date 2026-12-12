@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! log <file>                 append status lines to <file>
-//! open <path>                open a VIDEO_TS folder or ISO image
+//! open <path>                open a VIDEO_TS folder or ISO/NRG image
 //! wait-ready                 wait until the disc is read and ffmpeg checked
 //! preset <name>              click a preset (archival-av1, fast-hevc-hardware, ...)
 //! quality <n>                set the video quality

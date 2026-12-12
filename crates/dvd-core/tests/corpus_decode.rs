@@ -18,7 +18,9 @@ fn corpus_discs(root: &Path) -> Vec<PathBuf> {
         .expect("IDVD_CORPUS is readable")
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
-            let iso = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("iso"));
+            let iso = p.extension().is_some_and(|e| {
+                e.eq_ignore_ascii_case("iso") || e.eq_ignore_ascii_case("nrg")
+            });
             let folder = p.is_dir()
                 && (p
                     .file_name()

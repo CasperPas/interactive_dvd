@@ -13,7 +13,7 @@ use dvd_transcode::{
 /// options override it.
 #[derive(Debug, Clone, Args)]
 pub struct PackArgs {
-    /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
+    /// VIDEO_TS folder, a folder containing one, or an ISO 9660 or Nero NRG image.
     #[arg(required_unless_present_any = ["list_presets", "list_encoders", "list_encoder_options"])]
     pub source: Option<PathBuf>,
     /// Output `.mkv`.

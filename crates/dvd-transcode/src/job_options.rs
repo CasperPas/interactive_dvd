@@ -10,7 +10,7 @@ use crate::encode_settings::{AudioSettings, VideoSettings};
 /// Everything a pack needs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackOptions {
-    /// `VIDEO_TS` folder, a folder containing one, or an ISO image.
+    /// `VIDEO_TS` folder, a folder containing one, or an ISO or Nero NRG image.
     pub source: PathBuf,
     /// The `.mkv` to write.
     pub output: PathBuf,

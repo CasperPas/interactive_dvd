@@ -16,9 +16,9 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Print the structure of a DVD-Video source (VIDEO_TS folder or ISO image).
+    /// Print the structure of a DVD-Video source (VIDEO_TS folder, ISO image or Nero NRG image).
     Inspect {
-        /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
+        /// VIDEO_TS folder, a folder containing one, or an ISO 9660 or Nero NRG image.
         path: PathBuf,
         /// Dump the full parsed structure as JSON instead of a tree.
         #[arg(long)]
@@ -27,7 +27,7 @@ enum Command {
     /// Walk the VOBs into a work directory: segment program streams, button
     /// sets, overlay images and VobSub pairs (resumes a previous run).
     Extract {
-        /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
+        /// VIDEO_TS folder, a folder containing one, or an ISO 9660 or Nero NRG image.
         source: PathBuf,
         /// Work directory to fill.
         #[arg(long, default_value = "work")]
@@ -42,7 +42,7 @@ enum Command {
     Pack(Box<commands::pack_args::PackArgs>),
     /// Run scenario scripts through the navigation VM and write JSONL traces.
     Trace {
-        /// VIDEO_TS folder, a folder containing one, or an ISO 9660 image.
+        /// VIDEO_TS folder, a folder containing one, or an ISO 9660 or Nero NRG image.
         source: PathBuf,
         /// Scenario files, or directories of `*.txt` scenarios.
         #[arg(required = true)]
