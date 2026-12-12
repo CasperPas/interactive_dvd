@@ -89,6 +89,31 @@ fn cells_are_measured_on_joined_keyframes() {
 }
 
 #[test]
+fn first_cell_anchored_at_the_first_frame_starts_the_segment() {
+    // A disc that starts off the frame grid: the first cell's NAV start
+    // (0.3003 s, where its audio begins) has no video frame, so the
+    // encoder anchored the cell at the segment's first frame (0.234 s).
+    // The cell still starts the segment on the joined timeline, and the
+    // audio keeps its offset from the first frame.
+    let segs = vec![segment(
+        "t1",
+        "vts1t",
+        0.234,
+        10.434,
+        &[0.234, 5.234],
+        Some(0.3003),
+    )];
+    let p = Placement::plan(&segs);
+    let t = measure_cells(&segs, &p, &[0.0, 5.0]).expect("all keyframes present");
+    assert_eq!((t["t1/c1"].start, t["t1/c1"].end), (0.0, 5.0));
+    assert_eq!((t["t1/c2"].start, t["t1/c2"].end), (5.0, 10.2));
+    let plans = plan_audio_tracks(&segs, &p);
+    assert_eq!(plans.len(), 1);
+    assert_eq!(plans[0].joins[0].0, 0.0);
+    assert!((plans[0].joins[0].1 - 0.0663).abs() < 1e-9);
+}
+
+#[test]
 fn audio_tracks_join_pieces_and_pad_gaps_and_tail() {
     let segs = three_segments();
     let p = Placement::plan(&segs);

@@ -40,7 +40,9 @@ pub struct EncodedSegment {
     /// NAV PTM span of the segment's cells (source clock).
     pub nav_start: f64,
     pub nav_end: f64,
-    /// Timeline unit key and NAV start time of each cell, in file order.
+    /// Timeline unit key and anchor time of each cell, in file order: the
+    /// cell's NAV start, except a segment's first cell whose NAV start has
+    /// no video frame (see [`anchor_cells`]).
     pub cells: Vec<(String, f64)>,
     pub audio: Vec<EncodedAudio>,
 }
@@ -185,19 +187,133 @@ pub fn encode_segment(
         .map(|(s, a)| (s.0, a.file.clone()))
         .collect();
     measure_segment(tools, work, &mut done, &files, cancel)?;
-    if let Some((key, t)) = done
-        .cells
-        .iter()
-        .find(|(_, t)| !done.keyframes.iter().any(|k| (k - t).abs() <= 0.0015))
-    {
-        return Err(TranscodeError::Timeline(format!(
-            "{}: no keyframe at the start of {key} ({t:.4} s); the encoder ignored the forced keyframe",
-            r.name
-        )));
+    match anchor_cells(&mut done.cells, done.video_start, &done.keyframes) {
+        Ok(Some((key, t))) => events.warning(format!(
+            "{}: no frame at the start of {key} ({t:.4} s); the cell starts at the \
+             segment's first frame ({:.4} s)",
+            r.name, done.video_start
+        )),
+        Ok(None) => {}
+        Err((key, t)) => {
+            return Err(TranscodeError::Timeline(format!(
+                "{}: no keyframe at the start of {key} ({t:.4} s); the encoder ignored the forced keyframe",
+                r.name
+            )));
+        }
     }
     write_json(
         &work.join(ENC_DIR).join(format!("{}.encode.json", r.name)),
         &done,
     )?;
     Ok(done)
+}
+
+/// Largest distance between a cell's expected start and the keyframe that
+/// marks it (timestamps are rounded to 1 ms on both sides).
+const KEYFRAME_TOLERANCE: f64 = 0.0015;
+
+/// How far a segment's first cell NAV start may sit from the segment's
+/// first video frame while still anchoring the cell there. A disc can
+/// start off the frame grid: the first VOBU's presentation window (the
+/// NAV start, where its audio begins) precedes its first GOP's I-frame
+/// by a few frames, with leading B frames presented before the window
+/// and no frame at all inside it; or the first frame can trail the
+/// window by the mux delay. The segment file begins at that cell's
+/// first sector, so its first frame belongs to the cell either way.
+const FIRST_CELL_ANCHOR_LEEWAY: f64 = 1.0;
+
+/// Checks that every cell start has its forced keyframe and rewrites the
+/// first cell's anchor to the segment's first frame when the disc starts
+/// off the frame grid (no frame — hence no keyframe — at its NAV start).
+/// Returns the `(key, NAV start)` anchored that way, or the first
+/// `(key, NAV start)` with no keyframe, which the encoder missed.
+///
+/// Only the first cell has this fallback: it is the one cell of the
+/// segment whose start is the segment's own first frame, always a
+/// keyframe. Every later cell must keep its keyframe exactly at its NAV
+/// start, so an encoder that ignores forced keyframes still fails there.
+fn anchor_cells(
+    cells: &mut [(String, f64)],
+    video_start: f64,
+    keyframes: &[f64],
+) -> std::result::Result<Option<(String, f64)>, (String, f64)> {
+    let has_keyframe = |t: f64| {
+        keyframes
+            .iter()
+            .any(|k| (k - t).abs() <= KEYFRAME_TOLERANCE)
+    };
+    let mut anchored = None;
+    for (i, (key, t)) in cells.iter_mut().enumerate() {
+        if has_keyframe(*t) {
+            continue;
+        }
+        if i == 0
+            && (*t - video_start).abs() <= FIRST_CELL_ANCHOR_LEEWAY
+            && has_keyframe(video_start)
+        {
+            anchored = Some((key.clone(), *t));
+            *t = video_start;
+            continue;
+        }
+        return Err((key.clone(), *t));
+    }
+    Ok(anchored)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::anchor_cells;
+
+    fn cells(list: &[(&str, f64)]) -> Vec<(String, f64)> {
+        list.iter().map(|(k, t)| ((*k).to_owned(), *t)).collect()
+    }
+
+    #[test]
+    fn exact_keyframes_pass_unchanged() {
+        let mut c = cells(&[("s/c1", 0.3003), ("s/c2", 32.032)]);
+        let got = anchor_cells(&mut c, 0.3003, &[0.3003, 32.032]);
+        assert_eq!(got, Ok(None));
+        assert_eq!(c, cells(&[("s/c1", 0.3003), ("s/c2", 32.032)]));
+    }
+
+    #[test]
+    fn first_cell_off_the_frame_grid_anchors_at_the_first_frame() {
+        // Oxford Elementary title 1: NAV/audio at 0.3003 s, presented
+        // frames at 0.2336, 0.2669, then 0.3670 (no frame at 0.3003);
+        // the encoder keyframes the first frame after the window.
+        let mut c = cells(&[("s/c1", 0.3003), ("s/c2", 32.032)]);
+        let got = anchor_cells(&mut c, 0.234, &[0.234, 0.367, 32.032]);
+        assert_eq!(got, Ok(Some(("s/c1".to_owned(), 0.3003))));
+        assert_eq!(c[0].1, 0.234);
+        assert_eq!(c[1].1, 32.032);
+    }
+
+    #[test]
+    fn first_cell_before_the_first_frame_anchors_at_the_first_frame() {
+        let mut c = cells(&[("s/c1", 0.54)]);
+        let got = anchor_cells(&mut c, 0.56, &[0.56]);
+        assert_eq!(got, Ok(Some(("s/c1".to_owned(), 0.54))));
+        assert_eq!(c[0].1, 0.56);
+    }
+
+    #[test]
+    fn a_later_cell_without_its_keyframe_still_fails() {
+        let mut c = cells(&[("s/c1", 0.3003), ("s/c2", 32.032)]);
+        let got = anchor_cells(&mut c, 0.234, &[0.234, 0.367]);
+        assert_eq!(got, Err(("s/c2".to_owned(), 32.032)));
+    }
+
+    #[test]
+    fn first_cell_far_from_the_first_frame_fails() {
+        let mut c = cells(&[("s/c1", 5.0)]);
+        let got = anchor_cells(&mut c, 0.234, &[0.234]);
+        assert_eq!(got, Err(("s/c1".to_owned(), 5.0)));
+    }
+
+    #[test]
+    fn first_cell_without_a_keyframe_at_the_first_frame_fails() {
+        let mut c = cells(&[("s/c1", 0.3003)]);
+        let got = anchor_cells(&mut c, 0.234, &[0.367]);
+        assert_eq!(got, Err(("s/c1".to_owned(), 0.3003)));
+    }
 }

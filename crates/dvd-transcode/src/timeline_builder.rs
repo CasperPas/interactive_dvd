@@ -7,6 +7,10 @@
 //! durations in whole milliseconds. A cell starts at the keyframe the
 //! encoder placed at its first frame, read back from the joined video; it
 //! ends where the next cell of its segment starts, or at the segment end.
+//! A segment's first cell may be anchored at the segment's first frame
+//! instead of its NAV start when the disc starts off the frame grid (see
+//! `segment_encoder::anchor_cells`); its anchor and its first frame then
+//! coincide, so it starts at the segment's offset.
 
 use std::collections::BTreeMap;
 
