@@ -123,6 +123,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Dependencies
         run: |
+          brew install cmake ninja nasm pkg-config gnupg meson libass dav1d bash || true
+          # The Intel runner image ships linked Python kegs; an upgrade can build the new
+          # keg but fail to link over the old symlinks (bin/idle3.15). Force Python's
+          # links, then finish the install.
+          brew link --overwrite python@3.15 || true
           brew install cmake ninja nasm pkg-config gnupg meson libass dav1d bash
           python3 -m pip install --break-system-packages jinja2
       - name: LGPL libmpv
