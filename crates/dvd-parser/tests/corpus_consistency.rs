@@ -1,7 +1,7 @@
 //! Corpus test, skipped unless `IDVD_CORPUS` names a directory of discs.
 //!
 //! Each entry of `IDVD_CORPUS` that is a directory holding `VIDEO_TS` (or
-//! being one) or an `.iso` file counts as a disc; other entries are skipped.
+//! being one) or an `.iso`/`.nrg` file counts as a disc; other entries are skipped.
 //! For every disc: the parse succeeds, every PGC cell's (VOB ID, Cell ID) is
 //! in the domain's C_ADT, every cell and C_ADT sector range lies inside the
 //! domain's VOB set, and each C_ADT range starts with an MPEG pack header.
@@ -20,7 +20,9 @@ fn corpus_discs(root: &Path) -> Vec<PathBuf> {
         .expect("IDVD_CORPUS is readable")
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
-            let is_iso = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("iso"));
+            let is_disc_image = p.extension().is_some_and(|e| {
+                e.eq_ignore_ascii_case("iso") || e.eq_ignore_ascii_case("nrg")
+            });
             let has_video_ts = p.is_dir()
                 && (p
                     .file_name()
@@ -28,7 +30,7 @@ fn corpus_discs(root: &Path) -> Vec<PathBuf> {
                     || std::fs::read_dir(p).is_ok_and(|mut d| {
                         d.any(|e| e.is_ok_and(|e| e.file_name().eq_ignore_ascii_case("VIDEO_TS")))
                     }));
-            (p.is_file() && is_iso) || has_video_ts
+            (p.is_file() && is_disc_image) || has_video_ts
         })
         .collect();
     discs.sort();

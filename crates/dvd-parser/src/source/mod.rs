@@ -3,17 +3,24 @@
 //! A [`DvdSource`] exposes the `VIDEO_TS` directory of a disc: its file list,
 //! byte-level reads of single files, and sector reads across a logical VOB
 //! set. [`open`] picks the backend from the path: a directory becomes a
-//! [`FolderSource`], a regular file is read as an ISO 9660 image.
+//! [`FolderSource`], a regular file is read as an ISO 9660 image, or — when
+//! its footer says so — as a Nero NRG image whose data track is presented
+//! to the ISO backend as a virtual image.
 
 mod folder_source;
 mod iso9660_directory;
 mod iso9660_source;
+mod nrg_chunks;
+mod nrg_reader;
+mod nrg_source;
 mod vob_set;
 
+use std::fs::File;
 use std::path::Path;
 
 pub use folder_source::FolderSource;
 pub use iso9660_source::Iso9660Source;
+pub use nrg_reader::NrgReader;
 pub use vob_set::{VobSet, VobSetKind};
 
 use crate::error::{ParseError, Result};
@@ -65,13 +72,17 @@ pub trait DvdSource: std::fmt::Debug + Send + Sync {
 }
 
 /// Opens a DVD-Video source: a `VIDEO_TS` folder, a folder containing one,
-/// or an ISO 9660 image file.
+/// an ISO 9660 image file, or a Nero NRG (DAO) image file. Image files are
+/// recognised by content (NRG footer at EOF), never by extension.
 pub fn open(path: &Path) -> Result<Box<dyn DvdSource>> {
-    let meta =
-        std::fs::metadata(path).map_err(|e| ParseError::io(&path.display().to_string(), e))?;
+    let label = path.display().to_string();
+    let meta = std::fs::metadata(path).map_err(|e| ParseError::io(&label, e))?;
     if meta.is_dir() {
-        Ok(Box::new(FolderSource::open(path)?))
-    } else {
-        Ok(Box::new(Iso9660Source::open_file(path)?))
+        return Ok(Box::new(FolderSource::open(path)?));
+    }
+    let mut file = File::open(path).map_err(|e| ParseError::io(&label, e))?;
+    match nrg_chunks::parse(&mut file, &label)? {
+        Some(image) => nrg_source::open_matched(path, image),
+        None => Ok(Box::new(Iso9660Source::open_file(path)?)),
     }
 }

@@ -48,15 +48,34 @@ impl Iso9660Source<File> {
 
 impl<R: Read + Seek + Send> Iso9660Source<R> {
     /// Reads the volume structure of an image; `path` is used in errors only.
-    pub fn from_reader(mut image: R, path: PathBuf) -> Result<Self> {
+    pub fn from_reader(image: R, path: PathBuf) -> Result<Self> {
+        Self::from_reader_at_lba(image, path, 0)
+    }
+
+    /// Like [`Self::from_reader`], for an image whose volume starts at
+    /// disc-absolute sector `volume_base_lba` (a data track behind audio
+    /// tracks on a mixed-mode CD, as inside an NRG image): descriptors
+    /// start at base + 16 and directory extents are absolute LBAs, which
+    /// the caller's reader must present as one disc-absolute stream.
+    pub fn from_reader_at_lba(mut image: R, path: PathBuf, volume_base_lba: u64) -> Result<Self> {
         let label = path.display().to_string();
         let image_size = image
             .seek(SeekFrom::End(0))
             .map_err(|e| ParseError::io(&label, e))?;
+        let Some(first_descriptor) = FIRST_DESCRIPTOR_SECTOR
+            .checked_add(volume_base_lba)
+            .filter(|v| *v < u64::MAX / 2048 - MAX_DESCRIPTORS)
+        else {
+            return Err(ParseError::invalid(
+                &label,
+                0,
+                format!("volume base LBA {volume_base_lba} is too large"),
+            ));
+        };
         let mut sector = [0u8; 2048];
         let mut primary = None;
         let mut saw_udf = false;
-        for index in FIRST_DESCRIPTOR_SECTOR..FIRST_DESCRIPTOR_SECTOR + MAX_DESCRIPTORS {
+        for index in first_descriptor..first_descriptor + MAX_DESCRIPTORS {
             if (index + 1) * 2048 > image_size {
                 break;
             }
@@ -83,11 +102,11 @@ impl<R: Read + Seek + Send> Iso9660Source<R> {
         if !matches!(block_size, 512 | 1024 | 2048) {
             return Err(ParseError::invalid(
                 &label,
-                16 * 2048 + 128,
+                first_descriptor * 2048 + 128,
                 format!("logical block size {block_size}"),
             ));
         }
-        let root = DirectoryRecord::parse(&pvd[156..190], &label, 16 * 2048 + 156)?;
+        let root = DirectoryRecord::parse(&pvd[156..190], &label, first_descriptor * 2048 + 156)?;
         let mut reader = DirReader {
             image: &mut image,
             label: &label,

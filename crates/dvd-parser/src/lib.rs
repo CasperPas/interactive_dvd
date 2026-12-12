@@ -1,6 +1,7 @@
 //! Pure-Rust reader for DVD-Video sources.
 //!
-//! - [`source`]: access to the `VIDEO_TS` files of a folder or ISO 9660 image,
+//! - [`source`]: access to the `VIDEO_TS` files of a folder, ISO 9660 image
+//!   or Nero NRG image,
 //!   including sector reads across a logical VOB set.
 //! - [`ifo`]: parsing of `VIDEO_TS.IFO` and every `VTS_nn_0.IFO` into the typed
 //!   [`model`], with automatic fallback to the `.BUP` backups.
@@ -20,7 +21,7 @@ pub use ifo::parse_disc;
 pub use model::Disc;
 pub use source::{DvdSource, open};
 
-/// Opens the source at `path` (folder or ISO image) and parses it.
+/// Opens the source at `path` (folder or disc image) and parses it.
 pub fn open_and_parse(path: &std::path::Path) -> Result<Disc> {
     let source = open(path)?;
     parse_disc(source.as_ref())

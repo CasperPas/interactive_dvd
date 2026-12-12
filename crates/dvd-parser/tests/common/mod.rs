@@ -7,6 +7,7 @@ pub mod domain_input_builder;
 pub mod fixture_disc;
 pub mod ifo_fixture_builder;
 pub mod iso_image_builder;
+pub mod nrg_image_builder;
 pub mod vob_pack_builder;
 
 use std::collections::BTreeMap;

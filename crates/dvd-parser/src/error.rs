@@ -55,7 +55,7 @@ pub enum ParseError {
     )]
     UdfOnlyImage { path: PathBuf },
 
-    /// The path is neither a `VIDEO_TS` folder nor an ISO 9660 image of one.
+    /// The path is neither a `VIDEO_TS` folder nor an ISO 9660/Nero NRG image of one.
     #[error("{path}: not a DVD-Video source ({reason})")]
     NotDvdSource { path: PathBuf, reason: String },
 }
