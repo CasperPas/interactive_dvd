@@ -30,8 +30,10 @@ The same `.mkv` also plays as a plain, menu-first, disc-order video in VLC, mpv 
 - UDF-only images without an ISO 9660 bridge (also inside an NRG image), and track-at-once (TAO)
   NRG images. These fail with a clear error. Disc-at-once NRG images are unwrapped to their data
   track and read like ISO images. Positive NRG coverage is synthetic images in every supported
-  sector layout; real Nero CD images were verified to reach the ISO layer (or the TAO rejection),
-  but no real DVD-Video NRG image was available for end-to-end testing.
+  sector layout, plus an NRG written from the published layout around a real DVD-Video disc
+  (inspect/extract byte-identical to the folder and ISO forms, pack validates end to end);
+  real Nero CD images were verified to reach the ISO layer (or the TAO rejection). A
+  Nero-authored DVD-Video NRG image has not been tested.
 
 **Acceptance criteria**
 

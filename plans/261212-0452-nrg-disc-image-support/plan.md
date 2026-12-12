@@ -311,3 +311,10 @@ GUI drag-drop forwards the first dropped path with no extension check
   per the fallback above. User accepted the fallback at finalize
   (2026-12-12) and chose commit + close; plan marked completed. A real
   DVD NRG parity check remains welcome later evidence, not a blocker.
+- Follow-up (2026-12-12, after completion): `NewEngF-ElemVid.iso`/`.nrg`
+  were generated from the real `VIDEO_TS` (3 title sets, 3.5 GB) with an
+  independent Python ISO 9660 + NRG writer. `inspect --json` is
+  byte-identical (same SHA256) across folder/ISO/NRG; `extract` trees
+  from folder and NRG are hash-identical (130 files); a pack of title 3
+  straight from the `.nrg` validates and produces a 45.9 s MKV. The
+  remaining gap is only a Nero-authored DVD NRG (docs caveat updated).
