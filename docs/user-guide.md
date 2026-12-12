@@ -2,7 +2,7 @@
 
 InterDVD turns a DVD into one video file that keeps its menus, and plays such files with working menus.
 
-- **InterDVD Packer** reads a DVD (a `VIDEO_TS` folder or an ISO image) and writes one `.mkv` file with
+- **InterDVD Packer** reads a DVD (a `VIDEO_TS` folder or an ISO or Nero NRG image) and writes one `.mkv` file with
   the video, every audio and subtitle track, and the disc's menus.
 - **InterDVD Player** plays those files with their menus (buttons, chapters, audio, subtitles, angles),
   and plays any other video file as an ordinary player.
@@ -52,7 +52,7 @@ not offered by that GPU. Intel Quick Sync, AMD AMF, VAAPI and VideoToolbox encod
 
 ## Packing a disc
 
-1. Open **InterDVD Packer**. Click **Open VIDEO_TS folder...** or **Open ISO image...**, or drop the folder
+1. Open **InterDVD Packer**. Click **Open VIDEO_TS folder...** or **Open disc image...**, or drop the folder
    or image on the window.
 2. Pick a preset on **Summary / Presets**:
    - **Archival AV1 10-bit** (SVT-AV1): small files, slow.
@@ -142,7 +142,9 @@ graphics, and keeps the blur on macOS); `--mute` starts muted this time only.
 
 ## Known limits
 
-- Encrypted (CSS) discs are not supported; UDF-only images without an ISO 9660 part fail with an error.
+- Encrypted (CSS) discs are not supported; UDF-only images without an ISO 9660 part (also inside an
+  NRG image) fail with an error, as do track-at-once (TAO) NRG images; disc-at-once (DAO) NRG
+  images are read like ISO images.
 - Switching angles in the middle of a scene jumps briefly (it is a seek).
 - The on-screen controls cover the bottom of the picture while they are shown, and subtitles there with them.
 - Menus whose cells are far apart in the file cost a short seek between them.

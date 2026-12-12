@@ -2,7 +2,7 @@
 
 InterDVD is a Rust workspace with two desktop tools:
 
-- **`dvd-packer`** converts a decrypted DVD-Video source (a `VIDEO_TS` folder or an ISO image) into one
+- **`dvd-packer`** converts a decrypted DVD-Video source (a `VIDEO_TS` folder or an ISO/NRG image) into one
   self-contained `.mkv`. The file holds transcoded video, every audio and subtitle stream, and the
   navigation data needed to replay the disc's menus.
 - **`dvd-player`** is a libmpv-based player. For ordinary files it is a plain media player. When the
@@ -27,7 +27,11 @@ The same `.mkv` also plays as a plain, menu-first, disc-order video in VLC, mpv 
 - DVD-Audio, DVD-ROM extras, line-21 closed captions, karaoke extensions.
 - Truly seamless mid-cell angle switching. Angle switching is a seek.
 - Good fallback ordering. Menu-first disc order is accepted.
-- UDF-only images without an ISO 9660 bridge. These fail with a clear error.
+- UDF-only images without an ISO 9660 bridge (also inside an NRG image), and track-at-once (TAO)
+  NRG images. These fail with a clear error. Disc-at-once NRG images are unwrapped to their data
+  track and read like ISO images. Positive NRG coverage is synthetic images in every supported
+  sector layout; real Nero CD images were verified to reach the ISO layer (or the TAO rejection),
+  but no real DVD-Video NRG image was available for end-to-end testing.
 
 **Acceptance criteria**
 
@@ -63,7 +67,7 @@ the shared library at run time (`libloading`), so the workspace builds without l
 | Crate | Kind | Role |
 |---|---|---|
 | `dvd-core` | library | Manifest types (`serde`), VM decoder and interpreter |
-| `dvd-parser` | library | Source reader (folder, ISO 9660), IFO parser, NAV pack parser, VOB cell extractor |
+| `dvd-parser` | library | Source reader (folder, ISO 9660, Nero NRG), IFO parser, NAV pack parser, VOB cell extractor |
 | `dvd-spu` | library | Subpicture RLE decode, palette and contrast, button crops to PNG |
 | `dvd-transcode` | library | ffmpeg discovery, per-segment encode, PTS measurement, final mux |
 | `dvd-packer-cli` | binary | Headless packer; also `inspect` and `trace` subcommands |
@@ -73,7 +77,7 @@ the shared library at run time (`libloading`), so the workspace builds without l
 | `dvd-player` | binary | `eframe` (glow backend), `egui` and libmpv |
 | `tools/oracle` | dev-only | libdvdnav trace harness; not a workspace member, excluded from release builds |
 
-Packer GUI extras: ISO as input, ffmpeg path field with auto-detect status, optional upscale preset,
+Packer GUI extras: ISO/NRG as input, ffmpeg path field with auto-detect status, optional upscale preset,
 angle listing in the structure inspector.
 
 Conventions: files under about 200 lines; snake_case Rust modules with descriptive names;
@@ -82,9 +86,9 @@ Conventions: files under about 200 lines; snake_case Rust modules with descripti
 ## 4. Packer pipeline
 
 ```text
-VIDEO_TS folder | ISO image
+VIDEO_TS folder | ISO/NRG image
         |
- [1] Source reader      pure Rust: directory, or ISO 9660 bridge -> file extents
+ [1] Source reader      pure Rust: directory, ISO 9660 bridge, or NRG data track -> file extents
         |
  [2] IFO parser         VMGI + VTSI: TT_SRPT, PGCI, PGCI_UT (menus), PTT_SRPT,
         |               C_ADT (cell address table), VOBU_ADMAP, stream attributes

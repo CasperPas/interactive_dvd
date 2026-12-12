@@ -3,7 +3,7 @@
 InterDVD turns a DVD-Video disc into a single Matroska file that keeps the disc's menus working,
 and plays that file back with those menus.
 
-- **`dvd-packer`** (CLI and GUI) reads a decrypted `VIDEO_TS` folder or ISO image and writes one `.mkv`
+- **`dvd-packer`** (CLI and GUI) reads a decrypted `VIDEO_TS` folder or ISO/NRG image and writes one `.mkv`
   with transcoded video, all audio and subtitle streams, and the navigation data for the menus.
 - **`dvd-player`** plays that `.mkv` with working menus. Ordinary files play as a plain media player.
 
@@ -66,7 +66,7 @@ cargo test --workspace
 ```
 
 Optional corpus test: point `IDVD_CORPUS` at a directory whose entries are discs (folders holding
-`VIDEO_TS`, or `.iso` images). The test is skipped when the variable is unset.
+`VIDEO_TS`, or `.iso`/`.nrg` images). The test is skipped when the variable is unset.
 
 ```sh
 IDVD_CORPUS=/path/to/discs cargo test -p dvd-parser --test corpus_consistency
@@ -74,8 +74,9 @@ IDVD_CORPUS=/path/to/discs cargo test -p dvd-parser --test corpus_consistency
 
 ## Inspect a disc
 
-`inspect` reads a `VIDEO_TS` folder, a folder containing one, or an ISO 9660 image (UDF-only images
-are rejected) and prints its structure: titles, chapters, PGCs, cells, streams and menus.
+`inspect` reads a `VIDEO_TS` folder, a folder containing one, an ISO 9660 image, or a Nero NRG
+(disc-at-once) image (UDF-only images and track-at-once NRG images are rejected) and prints its
+structure: titles, chapters, PGCs, cells, streams and menus.
 
 ```sh
 cargo run -p dvd-packer-cli -- inspect /path/to/VIDEO_TS
@@ -178,7 +179,7 @@ conversion logic of its own, so a pack made in the window equals the CLI pack wi
 cargo run --release -p dvd-packer-gui
 ```
 
-- **Top bar:** open a `VIDEO_TS` folder or ISO image (buttons, or drop it on the window). The badge
+- **Top bar:** open a `VIDEO_TS` folder or disc image (buttons, or drop it on the window). The badge
   shows titles, menu PGCs, runtime, standard, resolution, frame rate and aspect. The output `.mkv`
   defaults to the disc name in the last output folder (your home folder at first); its work folder
   is `<name>.work` beside it, removed when the pack succeeds.

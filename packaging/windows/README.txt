@@ -1,7 +1,7 @@
 InterDVD for Windows (64-bit)
 =============================
 
-InterDVD packs a DVD (VIDEO_TS folder or ISO image) into one Matroska file
+InterDVD packs a DVD (VIDEO_TS folder or ISO/NRG image) into one Matroska file
 that keeps its menus, and plays such files with working menus.
 
 Programs in this folder

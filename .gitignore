@@ -4,6 +4,7 @@ target/
 # Local DVD corpus and synthetic media (never committed; corpus path set via IDVD_CORPUS)
 corpus/
 *.iso
+*.nrg
 VIDEO_TS/
 *.mkv
 *.mp4
