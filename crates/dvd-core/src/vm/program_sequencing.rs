@@ -16,7 +16,7 @@ impl Interpreter {
             .is_some_and(|p| cell >= 1 && usize::from(cell) <= p.cells.len());
         let blocked = self.state.playback != Playback::Cell
             || self.state.buttons.is_some()
-            || self.prohibited(uop::TIME_SEARCH);
+            || self.search_prohibited(uop::TIME_SEARCH);
         if !in_range || blocked {
             return Flow::Wait;
         }

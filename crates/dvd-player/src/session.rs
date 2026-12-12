@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use crate::container::{Detection, InteractiveBundle, OverlayImage, detect};
 use crate::dvd::DvdRuntime;
+use crate::dvd::seek_guard::SeekScope;
 use crate::dvd::track_selector::TrackSelector;
 use crate::mpv::media_tracks::{MediaTrack, parse_chapter_list, parse_track_list};
 use crate::mpv::{MpvPlayer, PlayerEvent};
@@ -28,6 +29,8 @@ pub struct SessionOptions {
     pub plain: bool,
     pub seed: u64,
     pub cell_end_dir: Option<PathBuf>,
+    /// Range user seeks cover in interactive files.
+    pub seek_scope: SeekScope,
 }
 
 /// The open file.
@@ -167,6 +170,7 @@ impl Session {
             tracks,
             self.options.cell_end_dir.clone(),
         );
+        rt.set_seek_scope(self.options.seek_scope);
         plog!(
             "open",
             "interactive format {}: starting the VM",

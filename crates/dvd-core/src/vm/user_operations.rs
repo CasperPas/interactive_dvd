@@ -3,7 +3,13 @@
 //! user operations (UOP) mask first; a prohibited operation is ignored.
 //!
 //! libdvdnav does not enforce UOPs; this VM follows the spec here, so a
-//! trace oracle must skip prohibited inputs the same way.
+//! trace oracle must skip prohibited inputs the same way. One opt-in
+//! exception: transport search (time search, chapter skip) can ignore
+//! its UOP bits when the caller opts in via
+//! `Interpreter::set_ignore_search_uops` — the player does, so discs
+//! cannot lock the seek bar or chapter keys
+//! (a copyright clip with every bit set is the usual case). Menu calls
+//! and the other operations still follow the mask there.
 
 use super::events::MenuKind;
 use super::interpreter::{Flow, Interpreter};
@@ -76,7 +82,7 @@ impl Interpreter {
     /// If that stops the VM, it falls back to the next cell; if that stops
     /// too, nothing happens (libdvdnav's next_pg_search).
     pub(super) fn next_chapter(&mut self) -> Flow {
-        if self.prohibited(uop::NEXT_PROGRAM) {
+        if self.search_prohibited(uop::NEXT_PROGRAM) {
             return Flow::Wait;
         }
         let count = self.pgc().map_or(0, |p| p.programs.len());
@@ -103,7 +109,7 @@ impl Interpreter {
     /// program of the `prev` PGC (its pre-commands run first, their output
     /// is discarded); otherwise nothing.
     pub(super) fn prev_chapter(&mut self) -> Flow {
-        if self.prohibited(uop::PREV_PROGRAM) {
+        if self.search_prohibited(uop::PREV_PROGRAM) {
             return Flow::Wait;
         }
         if self.state.location.pgn > 1 {

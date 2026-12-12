@@ -15,6 +15,7 @@ pub mod names {
     pub const MUTE: &str = "mute";
     pub const VOLUME: &str = "volume";
     pub const SEEK_BAR: &str = "seek-bar";
+    pub const SEEK_SCOPE: &str = "seek-scope";
     pub const FULLSCREEN: &str = "fullscreen";
     pub const ROOT_MENU: &str = "root-menu";
     pub const TITLE_MENU: &str = "title-menu";

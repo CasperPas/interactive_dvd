@@ -46,9 +46,16 @@ fn settings_round_trip_and_fall_back_to_defaults() {
     let s = PlayerSettings {
         volume: 85.0,
         muted: true,
+        seek_scope: dvd_player::dvd::seek_guard::SeekScope::Program,
     };
     save(&path, &s).expect("saves");
     assert_eq!(load(&path), s);
+    // A settings file written before the seek scope existed loads as Pgc.
+    std::fs::write(&path, br#"{"volume": 85.0, "muted": true}"#).expect("writes");
+    assert_eq!(
+        load(&path).seek_scope,
+        dvd_player::dvd::seek_guard::SeekScope::Pgc
+    );
     std::fs::write(&path, b"{ broken").expect("writes");
     assert_eq!(load(&path), PlayerSettings::default(), "unreadable file");
     std::fs::remove_dir_all(&dir).ok();

@@ -143,11 +143,16 @@ impl DvdRuntime {
         let state = self.vm.state();
         let in_still = matches!(state.playback, Playback::Still { .. });
         let playing = state.playback == Playback::Cell && !self.clock.ended();
-        let uops = self.current_pgc().map_or(0, |p| p.uops);
-        seek_guard::check(state.buttons.is_some(), in_still, playing, uops, delta)?;
+        seek_guard::check(state.buttons.is_some(), in_still, playing)?;
         let cell = state.location.cell;
         let pgc = self.current_pgc().ok_or(SeekRefusal::NotPlaying)?;
-        let cells = seek_guard::seek_cells(&self.manifest, pgc, cell);
+        let cells = seek_guard::seek_cells(
+            &self.manifest,
+            pgc,
+            cell,
+            state.location.pgn,
+            self.seek_scope,
+        );
         let rel = self.clock.relative().ok_or(SeekRefusal::NotPlaying)?;
         let t = target(&cells, cell, rel).ok_or(SeekRefusal::NotPlaying)?;
         plog!(
@@ -172,11 +177,18 @@ impl DvdRuntime {
         Ok(())
     }
 
-    /// `(elapsed, total)` seconds of the current PGC.
+    /// `(elapsed, total)` seconds in the current seek scope (the PGC,
+    /// or the current chapter when the scope is a program).
     pub fn pgc_position(&self) -> Option<(f64, f64)> {
-        let cell = self.vm.state().location.cell;
-        let cells = seek_guard::seek_cells(&self.manifest, self.current_pgc()?, cell);
-        seek_guard::position(&cells, cell, self.clock.relative()?)
+        let loc = &self.vm.state().location;
+        let cells = seek_guard::seek_cells(
+            &self.manifest,
+            self.current_pgc()?,
+            loc.cell,
+            loc.pgn,
+            self.seek_scope,
+        );
+        seek_guard::position(&cells, loc.cell, self.clock.relative()?)
     }
 
     /// Script helper: ends an infinite still as a user skip would.

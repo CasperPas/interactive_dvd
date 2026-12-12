@@ -237,11 +237,12 @@ a notice. Open files with `O`, the Open button, or by dropping them on the windo
 | M / T | root menu / title menu | - |
 | Backspace | resume the title from a menu | - |
 | PageDown or N / PageUp or P | next / previous chapter | same |
+| C | seek range: whole title / current chapter | - |
 | A / S / G | cycle audio / subtitles / angle | audio / subtitles |
 | O, F, H, Q | open, fullscreen, show/hide controls, quit | same |
 | Wheel / trackpad | vertical: volume; sideways or Shift: scrub 5 s per step (locked during menus) | same |
 
-Seeking stays inside the current PGC and is refused over menus, in stills and where the disc forbids it.
+Seeking stays inside the current PGC (or the current chapter alone, with the `Seek: Title`/`Seek: Chapter` button, the C key or `--seek-scope`; the choice is remembered) and is refused over menus and in stills. The disc's user-operation prohibitions do not block seeking or chapter skip (a locked intro clip stays skippable); menu keys still follow them.
 The on-screen controls (Root Menu, Title Menu, Audio, Subtitles, Angle for DVD files; transport, volume,
 seek bar with chapter marks, fullscreen) fade after 2.5 s without input. Dropping a subtitle file on a
 plain file adds it; any other dropped file is opened. Volume and mute are remembered
@@ -249,7 +250,7 @@ plain file adds it; any other dropped file is opened. Volume and mute are rememb
 
 libmpv is found through `--libmpv <PATH>`, `IDVD_LIBMPV`, the executable's folder, then
 `third_party/libmpv/`. Other options (`dvd-player --help`): `--mute` (this run only), `--no-hud`,
-`--native-frame` (system window frame), `--backdrop auto|blur|flat` (controls' background), `--seed`,
+`--native-frame` (system window frame), `--backdrop auto|blur|flat` (controls' background), `--seek-scope pgc|program` (seek range for this run), `--seed`,
 and the verification options below.
 
 Verification: `--script <FILE|DIR>` runs player scripts: the `trace` scenario steps (`start`,

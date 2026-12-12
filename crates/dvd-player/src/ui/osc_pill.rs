@@ -12,6 +12,7 @@ use super::control_targets::ControlTargets;
 use super::osc_pill_rows::{ROW, SEEK_ROW, dvd_row, main_row, open_row, seek_row};
 use super::seek_bar::SeekBarModel;
 use super::track_menus::TrackMenus;
+use crate::dvd::seek_guard::SeekScope;
 use crate::input::PlayerCommand;
 
 const MAX_WIDTH: f32 = 680.0;
@@ -28,6 +29,8 @@ pub struct OscModel {
     pub volume: f64,
     pub muted: bool,
     pub fullscreen: bool,
+    /// Seek range for interactive files (the toggle button's label).
+    pub seek_scope: Option<SeekScope>,
     pub menus: TrackMenus,
     /// Shown above the controls (for example why menus are unavailable).
     pub notice: Option<String>,

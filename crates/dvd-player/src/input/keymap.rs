@@ -9,6 +9,7 @@
 //! | M / T | root menu / title menu | - |
 //! | Backspace | resume the title from a menu | - |
 //! | PageDown, N / PageUp, P | next / previous chapter | same |
+//! | C | seek range: whole title / current chapter | - |
 //! | A / S / G | cycle audio / subtitles / angle | audio / subtitles |
 //! | O | open a file | same |
 //! | F | fullscreen | same |
@@ -35,6 +36,9 @@ pub enum PlayerCommand {
     Vm(Event),
     NextChapter,
     PrevChapter,
+    /// Toggle the seek range between the whole title (PGC) and the
+    /// current chapter (program); remembered.
+    CycleSeekScope,
     CycleAudio,
     CycleSubtitle,
     CycleAngle,
@@ -83,6 +87,7 @@ pub fn command_for_key(key: Key, ctx: KeyContext) -> Option<PlayerCommand> {
         Key::Backspace => return interactive(C::Vm(Event::Resume)),
         Key::PageDown | Key::N => C::NextChapter,
         Key::PageUp | Key::P => C::PrevChapter,
+        Key::C => return interactive(C::CycleSeekScope),
         Key::A => C::CycleAudio,
         Key::S => C::CycleSubtitle,
         Key::G => return interactive(C::CycleAngle),

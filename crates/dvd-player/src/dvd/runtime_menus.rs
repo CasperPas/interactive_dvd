@@ -99,11 +99,15 @@ impl DvdRuntime {
     /// Program starts inside the current PGC, in seconds from its start
     /// (the first program, at 0, is left out): the seek bar's chapter marks.
     pub fn chapter_marks(&self) -> Vec<f64> {
-        let cell = self.vm.state().location.cell;
-        let Some(pgc) = self.manifest.pgcs.get(&self.vm.state().location.pgc_key()) else {
+        if self.seek_scope == seek_guard::SeekScope::Program {
+            return Vec::new(); // inside one chapter there are no chapter starts
+        }
+        let loc = &self.vm.state().location;
+        let cell = loc.cell;
+        let Some(pgc) = self.manifest.pgcs.get(&loc.pgc_key()) else {
             return Vec::new();
         };
-        let cells = seek_guard::seek_cells(&self.manifest, pgc, cell);
+        let cells = seek_guard::seek_cells(&self.manifest, pgc, cell, loc.pgn, self.seek_scope);
         pgc.programs
             .iter()
             .skip(1)
@@ -112,17 +116,12 @@ impl DvdRuntime {
     }
 
     /// True when a user seek would be accepted now (no buttons, no still,
-    /// a cell playing, time search allowed by the PGC).
+    /// a cell playing).
     pub fn seek_allowed(&self) -> bool {
         let state = self.vm.state();
         let in_still = matches!(state.playback, Playback::Still { .. });
         let playing = state.playback == Playback::Cell && !self.clock.ended();
-        let uops = self
-            .manifest
-            .pgcs
-            .get(&state.location.pgc_key())
-            .map_or(0, |p| p.uops);
-        seek_guard::check(state.buttons.is_some(), in_still, playing, uops, 1.0).is_ok()
+        seek_guard::check(state.buttons.is_some(), in_still, playing).is_ok()
     }
 
     /// True while a menu is on screen (buttons shown or a menu domain):

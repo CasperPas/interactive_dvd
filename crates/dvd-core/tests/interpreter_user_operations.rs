@@ -127,6 +127,26 @@ fn prohibited_user_operations_are_ignored() {
 }
 
 #[test]
+fn search_opt_in_ignores_search_uops_but_not_menu_uops() {
+    let mut m = disc();
+    m.pgcs.get_mut("vts1t/pgc1").unwrap().uops = (1 << uop::TIME_SEARCH)
+        | (1 << uop::PREV_PROGRAM)
+        | (1 << uop::NEXT_PROGRAM)
+        | (1 << uop::ROOT_MENU);
+    let (mut vm, _) = started(m);
+    vm.set_ignore_search_uops(true);
+    // Chapter skip and time search work despite their UOP bits...
+    assert_eq!(played(&vm.step(Event::NextChapter)), ["vts1t/v1c2"]);
+    assert_eq!(played(&vm.step(Event::PrevChapter)), ["vts1t/v1c1"]);
+    assert_eq!(
+        played(&vm.step(Event::TimeSearch { cell: 3, offset: 0 })),
+        ["vts1t/v1c3"]
+    );
+    // ...but a menu call still follows the mask.
+    assert!(vm.step(Event::MenuCall(MenuKind::Root)).is_empty());
+}
+
+#[test]
 fn forced_select_forced_action_and_auto_action() {
     let mut m = disc();
     m.button_sets[0].forced_select = 2;

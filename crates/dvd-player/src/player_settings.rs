@@ -1,4 +1,4 @@
-//! What the player remembers between runs (volume and mute), as JSON in the
+//! What the player remembers between runs (volume, mute, seek scope), as JSON in the
 //! per-user config directory next to the packer's settings
 //! (`%APPDATA%\InterDVD\player.json` on Windows, `~/.config/InterDVD/`
 //! elsewhere). `IDVD_PLAYER_SETTINGS` names a different file (scripted runs
@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use etcetera::BaseStrategy;
 use serde::{Deserialize, Serialize};
+
+use crate::dvd::seek_guard::SeekScope;
 
 const FILE_NAME: &str = "player.json";
 /// Changes are written at most this often (scrolling changes the volume
@@ -22,6 +24,8 @@ pub struct PlayerSettings {
     /// Percent, 0..=100.
     pub volume: f64,
     pub muted: bool,
+    /// Range user seeks cover (the PGC/title, or one chapter).
+    pub seek_scope: SeekScope,
 }
 
 impl Default for PlayerSettings {
@@ -29,6 +33,7 @@ impl Default for PlayerSettings {
         Self {
             volume: 100.0,
             muted: false,
+            seek_scope: SeekScope::Pgc,
         }
     }
 }
@@ -107,6 +112,12 @@ impl SettingsStore {
                 self.current.muted = m;
             }
         }
+    }
+
+    /// Remembers the seek scope (the HUD toggle); written like the volume.
+    pub fn set_seek_scope(&mut self, scope: SeekScope) {
+        self.current.seek_scope = scope;
+        self.live.seek_scope = scope;
     }
 
     /// A change waits to be written.

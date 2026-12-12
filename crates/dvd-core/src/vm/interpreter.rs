@@ -62,6 +62,9 @@ pub struct Interpreter {
     pub(super) out: Vec<Action>,
     /// What is left of [`EVENT_BUDGET`] for the event being processed.
     pub(super) budget: usize,
+    /// Transport search (time search, chapter skip) ignores the PGC's
+    /// UOP mask when set; every other user operation still follows it.
+    pub(super) ignore_search_uops: bool,
 }
 
 impl Interpreter {
@@ -72,7 +75,18 @@ impl Interpreter {
             state: VmState::new(seed),
             out: Vec::new(),
             budget: EVENT_BUDGET,
+            ignore_search_uops: false,
         }
+    }
+
+    /// Lets transport search ignore the current PGC's user-operation
+    /// prohibitions: time search (UOP 5) and chapter skip (UOP 6/7)
+    /// then work even where the disc forbids them, as in libdvdnav.
+    /// Menu calls, resume, buttons, pause and stream changes still
+    /// follow the mask. Off by default, so trace runs and manifest
+    /// validation keep the spec behaviour.
+    pub fn set_ignore_search_uops(&mut self, ignore: bool) {
+        self.ignore_search_uops = ignore;
     }
 
     pub fn manifest(&self) -> &Manifest {
@@ -190,5 +204,11 @@ impl Interpreter {
     /// True when the current PGC prohibits user operation `uop`.
     pub(super) fn prohibited(&self, uop: u32) -> bool {
         self.pgc().is_some_and(|p| p.uops & (1 << uop) != 0)
+    }
+
+    /// [`Self::prohibited`] for transport search operations, honouring
+    /// the [`Self::set_ignore_search_uops`] opt-in.
+    pub(super) fn search_prohibited(&self, uop: u32) -> bool {
+        !self.ignore_search_uops && self.prohibited(uop)
     }
 }

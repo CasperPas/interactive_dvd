@@ -64,9 +64,14 @@ fn dvd_keys_exist_only_for_interactive_files() {
         Key::Num3,
         Key::Enter,
         Key::G,
+        Key::C,
     ] {
         assert_eq!(command_for_key(key, PLAIN), None, "{key:?}");
     }
+    assert_eq!(
+        command_for_key(Key::C, TITLE),
+        Some(PlayerCommand::CycleSeekScope)
+    );
 }
 
 #[test]

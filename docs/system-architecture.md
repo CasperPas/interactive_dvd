@@ -306,7 +306,8 @@ Rules for the model
   before the cell ends. `eof-reached` only counts after the cell's seek has completed.
 - **mpv pause:** `keep-open-pause=no`; holding the frame at `end` never changes `pause`, which only the
   player and the user set.
-- **Scrubbing** is locked while a button set is active or while the PGC prohibits it (UOPs).
+- **Scrubbing** is locked while a button set is active. Transport search (seeking, scrubbing, chapter skip)
+  ignores the PGC's UOP mask, as in libdvdnav; menu keys still follow it.
 - **Still menus:** hold the last frame; keep overlay and input live; menu audio loops by seeking.
 
 **Window and controls** (`crates/dvd-player/src/ui/`)

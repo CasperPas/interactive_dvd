@@ -42,7 +42,8 @@ pub enum Event {
     /// Time search: continue the current PGC at cell `cell` (1-based),
     /// `offset` into it (runtime unit). The first cell of an angle block
     /// plays the current angle's cell. Ignored in stills, with buttons on
-    /// screen and when UOP 5 (time/chapter search) is prohibited.
+    /// screen and when UOP 5 (time/chapter search) is prohibited, unless
+    /// the runtime opted out of search prohibitions.
     TimeSearch {
         cell: u8,
         offset: u32,

@@ -117,7 +117,7 @@ impl PlayerApp {
         let Some(s) = &self.session else {
             return base;
         };
-        let (interactive, seek) = match s.runtime() {
+        let (interactive, seek, seek_scope) = match s.runtime() {
             Some(rt) => {
                 let (position, length) = rt.pgc_position().unwrap_or((0.0, 0.0));
                 let seek = SeekBarModel {
@@ -126,7 +126,7 @@ impl PlayerApp {
                     enabled: rt.seek_allowed(),
                     chapters: rt.chapter_marks(),
                 };
-                (true, seek)
+                (true, seek, Some(rt.seek_scope()))
             }
             None => {
                 let length = s.duration.unwrap_or(0.0);
@@ -136,7 +136,7 @@ impl PlayerApp {
                     enabled: length > 0.0,
                     chapters: s.chapters.iter().copied().filter(|&c| c > 0.0).collect(),
                 };
-                (false, seek)
+                (false, seek, None)
             }
         };
         OscModel {
@@ -144,6 +144,7 @@ impl PlayerApp {
             interactive,
             paused: s.paused,
             seek,
+            seek_scope,
             menus: TrackMenus::for_session(s),
             notice: s.notice.clone(),
             ..base

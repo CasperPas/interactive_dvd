@@ -33,7 +33,7 @@ const EVENTS_PER_FRAME: usize = 4096;
 pub struct PlayerApp {
     pub(crate) mpv: MpvPlayer,
     pub(crate) session: Option<Session>,
-    session_options: SessionOptions,
+    pub(crate) session_options: SessionOptions,
     pub(crate) textures: OverlayTextures,
     pub(crate) script: Option<ScriptRunner>,
     pub(crate) exit_after_script: bool,
@@ -101,10 +101,12 @@ impl PlayerApp {
             .capture_dir
             .clone()
             .unwrap_or_else(|| PathBuf::from("."));
+        let seek_scope = cli.seek_scope.unwrap_or(settings.current.seek_scope);
         let session_options = SessionOptions {
             plain: cli.plain,
             seed: cli.seed,
             cell_end_dir: cli.capture_cell_ends.then(|| capture_dir.clone()),
+            seek_scope,
         };
         let script = (!scripts.is_empty())
             .then(|| ScriptRunner::new(scripts, cli.trace.clone(), capture_dir));

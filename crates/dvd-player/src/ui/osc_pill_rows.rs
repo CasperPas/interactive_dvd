@@ -36,6 +36,13 @@ pub(super) fn dvd_row(
                 out.push(PlayerCommand::Vm(Event::MenuCall(kind)));
             }
         }
+        if let Some(scope) = model.seek_scope {
+            let r = ui.button(scope.label());
+            if r.clicked() {
+                out.push(PlayerCommand::CycleSeekScope);
+            }
+            targets.record(names::SEEK_SCOPE, &r);
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(angles) = &model.menus.angles {
                 menu_button(ui, names::ANGLE_MENU, "Angle", angles, targets, out);

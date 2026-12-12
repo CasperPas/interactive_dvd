@@ -45,6 +45,15 @@ impl PlayerApp {
                 self.mute_from_cli = false;
                 self.mpv.set_mute(!self.settings.live.muted);
             }
+            C::CycleSeekScope => {
+                let next = self.settings.current.seek_scope.toggled();
+                self.settings.set_seek_scope(next);
+                self.session_options.seek_scope = next;
+                if let Some(rt) = self.session.as_mut().and_then(|s| s.runtime_mut()) {
+                    rt.set_seek_scope(next);
+                }
+                plog!("seek", "scope {next:?} (remembered)");
+            }
             other => {
                 if let Some(s) = &mut self.session {
                     s.command(other, &self.mpv);

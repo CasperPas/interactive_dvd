@@ -1,12 +1,47 @@
-//! User seeking inside the current PGC.
+//! User seeking inside the current PGC — or, when the seek scope is a
+//! chapter, inside the current program only.
 //!
-//! A user seek moves along the PGC's cells laid end to end (an angle block
-//! counts once, as the angle being played) and never leaves the PGC. It is
-//! refused while buttons are on screen, during a still, and when the PGC's
-//! UOP mask prohibits time search (or scanning in that direction).
+//! A user seek moves along the chosen cells laid end to end (an angle block
+//! counts once, as the angle being played) and never leaves that range. It is
+//! refused while buttons are on screen, during a still, and when no cell
+//! is playing (ended or stopped). The PGC's UOP mask does not refuse
+//! seeks: like libdvdnav, the player always allows transport search.
 
+use clap::ValueEnum;
 use dvd_core::manifest::{BlockMode, BlockType, Manifest, Pgc};
-use dvd_core::vm::user_operations::uop;
+use serde::{Deserialize, Serialize};
+
+/// The range a user seek (and the seek bar) covers: the whole PGC — on
+/// most discs the whole title — or only the current chapter (program).
+/// Remembered in the player settings; `--seek-scope` overrides it for
+/// one run, and the HUD button (or C) toggles it while watching.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum SeekScope {
+    /// The current PGC (usually the whole title).
+    #[default]
+    Pgc,
+    /// Only the current chapter (program) inside the PGC.
+    Program,
+}
+
+impl SeekScope {
+    /// The other scope.
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Pgc => Self::Program,
+            Self::Program => Self::Pgc,
+        }
+    }
+
+    /// Short label for the HUD toggle button.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Pgc => "Seek: Title",
+            Self::Program => "Seek: Chapter",
+        }
+    }
+}
 
 /// Seconds kept before the PGC end when a seek overshoots it, so the last
 /// cell still ends through the normal stop.
@@ -33,12 +68,19 @@ pub struct SeekTarget {
 pub enum SeekRefusal {
     ButtonsShown,
     Still,
-    Prohibited,
     NotPlaying,
 }
 
-/// The seekable cells of `pgc`, given the cell playing now (for angles).
-pub fn seek_cells(manifest: &Manifest, pgc: &Pgc, current_cell: u8) -> Vec<SeekCell> {
+/// The seekable cells of `pgc`, given the cell playing now (for angles):
+/// every cell for [`SeekScope::Pgc`], or only the current program's cells
+/// (`program` is 1-based) for [`SeekScope::Program`].
+pub fn seek_cells(
+    manifest: &Manifest,
+    pgc: &Pgc,
+    current_cell: u8,
+    program: u8,
+    scope: SeekScope,
+) -> Vec<SeekCell> {
     let duration = |n: u8| {
         let cell = &pgc.cells[usize::from(n) - 1];
         manifest
@@ -46,9 +88,33 @@ pub fn seek_cells(manifest: &Manifest, pgc: &Pgc, current_cell: u8) -> Vec<SeekC
             .get(&cell.cell_ref)
             .map_or(0.0, |r| (r.end - r.start).max(0.0))
     };
+    let (first, past_last) = match scope {
+        SeekScope::Pgc => (1u8, pgc.cells.len() as u8 + 1),
+        SeekScope::Program => {
+            let first = program
+                .checked_sub(1)
+                .and_then(|i| pgc.programs.get(usize::from(i)))
+                .copied()
+                .unwrap_or(1);
+            let past_last = pgc
+                .programs
+                .get(usize::from(program))
+                .copied()
+                .unwrap_or(pgc.cells.len() as u8 + 1);
+            (first, past_last)
+        }
+    };
     let mut out = Vec::new();
     let mut block_first: Option<u8> = None;
-    for (i, c) in pgc.cells.iter().enumerate() {
+    for (i, c) in pgc
+        .cells
+        .iter()
+        .enumerate()
+        .skip(first.saturating_sub(1) as usize)
+    {
+        if (i as u8 + 1) >= past_last {
+            break;
+        }
         let n = (i + 1) as u8;
         let in_block = c.block_type == BlockType::Angle && c.block_mode != BlockMode::Normal;
         if !in_block {
@@ -80,28 +146,14 @@ pub fn seek_cells(manifest: &Manifest, pgc: &Pgc, current_cell: u8) -> Vec<SeekC
     out
 }
 
-/// Checks the rules that refuse a seek of `delta` seconds (sign only).
-pub fn check(
-    buttons_shown: bool,
-    in_still: bool,
-    playing: bool,
-    uops: u32,
-    delta: f64,
-) -> Result<(), SeekRefusal> {
-    let prohibited = |bit: u32| uops & (1 << bit) != 0;
-    let scan = if delta >= 0.0 {
-        uop::FORWARD_SCAN
-    } else {
-        uop::BACKWARD_SCAN
-    };
+/// Checks the rules that refuse a seek.
+pub fn check(buttons_shown: bool, in_still: bool, playing: bool) -> Result<(), SeekRefusal> {
     if in_still {
         Err(SeekRefusal::Still)
     } else if buttons_shown {
         Err(SeekRefusal::ButtonsShown)
     } else if !playing {
         Err(SeekRefusal::NotPlaying)
-    } else if prohibited(uop::TIME_SEARCH) || prohibited(scan) {
-        Err(SeekRefusal::Prohibited)
     } else {
         Ok(())
     }

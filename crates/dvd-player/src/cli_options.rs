@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 
+use crate::dvd::seek_guard::SeekScope;
 use crate::ui::backdrop_blur::BackdropMode;
 
 /// Plays interactive DVD Matroska files with their menus, and any other
@@ -66,4 +67,11 @@ pub struct CliOptions {
     /// measured, `auto` keeps the blur.
     #[arg(long, value_enum, default_value_t = BackdropMode::Auto)]
     pub backdrop: BackdropMode,
+
+    /// Range user seeks cover in an interactive file: `pgc` (the whole
+    /// title) or `program` (only the current chapter). Default: the
+    /// remembered setting (`pgc`); the HUD button or C toggles it while
+    /// watching, and the choice is remembered.
+    #[arg(long, value_enum)]
+    pub seek_scope: Option<SeekScope>,
 }

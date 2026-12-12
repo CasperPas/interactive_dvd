@@ -11,6 +11,7 @@ use dvd_core::trace::{TraceLine, is_traced};
 use dvd_core::vm::{Action, Event, Interpreter, Playback, StillTime};
 
 use super::cell_clock::{CellClock, CellSpan, CellStart};
+use super::seek_guard::SeekScope;
 use super::track_selector::{TrackChoice, TrackSelector};
 use crate::mpv::MpvPlayer;
 use crate::plog;
@@ -74,6 +75,18 @@ pub struct DvdRuntime {
     pub(super) stats: RuntimeStats,
     pub(super) cell_end_dir: Option<PathBuf>,
     pub(super) seed: u64,
+    /// Range user seeks (and the seek bar) cover; see [`SeekScope`].
+    pub(super) seek_scope: SeekScope,
+}
+
+/// A VM for the player: transport search (seek, chapter skip) ignores
+/// the disc's UOP prohibitions, as in libdvdnav, so a locked intro clip
+/// cannot trap the seek bar or PageUp/PageDown. Menu keys and the other
+/// user operations still follow the UOP mask.
+fn player_vm(manifest: Arc<Manifest>, seed: u64) -> Interpreter {
+    let mut vm = Interpreter::new(manifest, seed);
+    vm.set_ignore_search_uops(true);
+    vm
 }
 
 impl DvdRuntime {
@@ -84,7 +97,7 @@ impl DvdRuntime {
         cell_end_dir: Option<PathBuf>,
     ) -> Self {
         Self {
-            vm: Interpreter::new(Arc::clone(&manifest), seed),
+            vm: player_vm(Arc::clone(&manifest), seed),
             manifest,
             clock: CellClock::default(),
             tracks,
@@ -103,7 +116,20 @@ impl DvdRuntime {
             stats: RuntimeStats::default(),
             cell_end_dir,
             seed,
+            seek_scope: SeekScope::Pgc,
         }
+    }
+
+    /// The range user seeks (and the seek bar) currently cover.
+    pub fn seek_scope(&self) -> SeekScope {
+        self.seek_scope
+    }
+
+    /// Changes that range from now on (the HUD toggle); playback and
+    /// the VM are not disturbed.
+    pub fn set_seek_scope(&mut self, scope: SeekScope) {
+        self.seek_scope = scope;
+        plog!("seek", "scope {scope:?}");
     }
 
     /// Selects the video track and runs first play.
@@ -115,7 +141,7 @@ impl DvdRuntime {
     /// A fresh VM, as if the disc were inserted again (scripted runs start
     /// from the same state as the CLI's); mpv pauses until `Start`.
     pub fn reset(&mut self, mpv: &MpvPlayer) {
-        self.vm = Interpreter::new(Arc::clone(&self.manifest), self.seed);
+        self.vm = player_vm(Arc::clone(&self.manifest), self.seed);
         self.clock.clear();
         self.overlay = OverlayState::default();
         self.still_deadline = None;
